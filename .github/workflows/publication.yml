@@ -1,0 +1,40 @@
+# Un tag v1.2.3 (créé par « npm version ») construit les installeurs et publie la release.
+name: Publication
+on:
+  push: { tags: ['v*'] }
+permissions: { contents: read }
+jobs:
+  construire:
+    strategy: { matrix: { os: [windows-latest, macos-latest] } }
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with: { persist-credentials: false }
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with: { node-version: 24 }
+      - run: npm ci
+      - run: npm test
+      # « depot » indique à l'application où chercher ses mises à jour.
+      - run: npm run dist -- -c.extraMetadata.depot=${{ github.repository }}
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: installeur-${{ matrix.os }}
+          path: |
+            sortie/*.exe
+            sortie/*.dmg
+          if-no-files-found: error
+  publier:
+    needs: construire
+    runs-on: ubuntu-latest
+    permissions: { contents: write }
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with: { persist-credentials: false }
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with: { node-version: 24 }
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with: { path: sortie, pattern: installeur-*, merge-multiple: true }
+      - run: node outils/empaqueter.mjs
+        env: { SIGNATURE_MAJ: '${{ secrets.SIGNATURE_MAJ }}' }
+      - run: gh release create "$GITHUB_REF_NAME" --verify-tag --generate-notes --title "Collection Magic ${GITHUB_REF_NAME#v}" sortie/*.exe sortie/*.dmg sortie/application.json sortie/application.sig
+        env: { GH_TOKEN: '${{ github.token }}' }

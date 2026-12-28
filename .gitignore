@@ -1,0 +1,6 @@
+donnees/
+node_modules/
+sortie/
+cle-privee.pem
+bureau/empreinte.txt
+.DS_Store
