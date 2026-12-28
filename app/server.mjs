@@ -1,0 +1,321 @@
+// Collection Magic server: Node's built-in HTTP and SQLite, no dependencies.
+// Used as is by the desktop app (desktop/main.cjs) and by "npm start".
+import { createServer } from 'node:http';
+import { DatabaseSync } from 'node:sqlite';
+import { randomBytes, timingSafeEqual } from 'node:crypto';
+import { existsSync, mkdirSync, readFileSync, readdirSync, unlinkSync, writeFileSync } from 'node:fs';
+import { networkInterfaces, hostname } from 'node:os';
+import { join } from 'node:path';
+
+const HERE = import.meta.dirname;
+const MAX_BODY = 30 * 1024 * 1024;
+const COLUMNS = {
+  locations: ['id', 'name', 'src', 'note', 'ord'],
+  items: [
+    'id',
+    'loc',
+    'sid',
+    'mbid',
+    'name',
+    'setc',
+    'setn',
+    'num',
+    'foil',
+    'rarity',
+    'qty',
+    'price',
+    'cur',
+    'cond',
+    'lang',
+    'misprint',
+    'altered',
+    'signed',
+    'proxy',
+    'added',
+  ],
+  decks: ['id', 'name', 'format', 'loc', 'note', 'cards', 'created'],
+};
+const CSP =
+  "default-src 'none'; script-src 'self'; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; font-src https://fonts.gstatic.com; img-src 'self' data: https://*.scryfall.io; connect-src 'self' https://api.scryfall.com; base-uri 'none'; form-action 'none'; frame-ancestors 'none'";
+const STATIC_FILES = {
+  '/': ['index.html', 'text/html'],
+  '/app.js': ['app.js', 'text/javascript'],
+  '/style.css': ['style.css', 'text/css'],
+};
+const safeEqual = (a, b) => {
+  const x = Buffer.from(a),
+    y = Buffer.from(b);
+  return x.length === y.length && timingSafeEqual(x, y);
+};
+
+/* ---------- Database ---------- */
+function openDatabase(dataDir) {
+  const backupDir = join(dataDir, 'backups');
+  mkdirSync(backupDir, { recursive: true });
+  const db = new DatabaseSync(join(dataDir, 'collection.db'));
+  db.exec(`
+    PRAGMA journal_mode = WAL;
+    PRAGMA foreign_keys = ON;
+    CREATE TABLE IF NOT EXISTS locations (
+      id TEXT PRIMARY KEY, name TEXT NOT NULL, src TEXT, note TEXT, ord REAL
+    );
+    CREATE TABLE IF NOT EXISTS items (
+      id TEXT PRIMARY KEY,
+      loc TEXT NOT NULL REFERENCES locations(id) DEFERRABLE INITIALLY DEFERRED,
+      sid TEXT, mbid TEXT, name TEXT NOT NULL, setc TEXT, setn TEXT, num TEXT,
+      foil TEXT, rarity TEXT, qty INTEGER NOT NULL CHECK (qty > 0),
+      price REAL, cur TEXT, cond TEXT, lang TEXT,
+      misprint INTEGER, altered INTEGER, signed INTEGER, proxy INTEGER, added TEXT
+    );
+    CREATE INDEX IF NOT EXISTS items_loc ON items(loc);
+    CREATE INDEX IF NOT EXISTS items_name ON items(name);
+    CREATE TABLE IF NOT EXISTS decks (
+      id TEXT PRIMARY KEY, name TEXT NOT NULL, format TEXT, loc TEXT, note TEXT,
+      cards TEXT NOT NULL, created TEXT
+    );
+    CREATE TABLE IF NOT EXISTS cards (id TEXT PRIMARY KEY, data TEXT NOT NULL);
+    CREATE TABLE IF NOT EXISTS meta (k TEXT PRIMARY KEY, v INTEGER);
+    INSERT OR IGNORE INTO meta VALUES ('rev', 0);
+    UPDATE decks SET format = 'casual' WHERE format = 'libre'; -- key used by early versions
+  `);
+  const PUT = {},
+    DEL = {};
+  for (const [t, c] of Object.entries(COLUMNS)) {
+    PUT[t] = db.prepare(
+      `INSERT INTO ${t} (${c}) VALUES (${c.map(() => '?')}) ON CONFLICT(id) DO UPDATE SET ${c.slice(1).map(k => `${k}=excluded.${k}`)}`,
+    );
+    DEL[t] = db.prepare(`DELETE FROM ${t} WHERE id = ?`);
+  }
+  const PUT_CARD = db.prepare('INSERT INTO cards VALUES (?, ?) ON CONFLICT(id) DO UPDATE SET data = excluded.data');
+  const REV = db.prepare("SELECT v FROM meta WHERE k = 'rev'"),
+    INC = db.prepare("UPDATE meta SET v = v + 1 WHERE k = 'rev'");
+  const rev = () => REV.get().v;
+  const sql = v => (v == null ? null : typeof v === 'boolean' ? +v : typeof v === 'object' ? JSON.stringify(v) : v);
+
+  function transaction(fn) {
+    db.exec('BEGIN IMMEDIATE');
+    try {
+      const r = fn();
+      db.exec('COMMIT');
+      return r;
+    } catch (e) {
+      try {
+        db.exec('ROLLBACK');
+      } catch {}
+      throw e;
+    }
+  }
+  // Copies the database before the first change of each day and keeps the last 14 copies.
+  function dailyBackup() {
+    const d = new Date(),
+      z = n => String(n).padStart(2, '0');
+    const f = join(backupDir, `collection-${d.getFullYear()}-${z(d.getMonth() + 1)}-${z(d.getDate())}.db`);
+    if (existsSync(f) || !db.prepare('SELECT 1 FROM items LIMIT 1').get()) return;
+    db.prepare('VACUUM INTO ?').run(f);
+    readdirSync(backupDir)
+      .filter(n => /^collection-.*\.db$/.test(n))
+      .sort()
+      .slice(0, -14)
+      .forEach(n => unlinkSync(join(backupDir, n)));
+  }
+  return {
+    rev,
+    state: () => ({
+      rev: rev(),
+      locations: db.prepare('SELECT * FROM locations').all(),
+      items: db.prepare('SELECT * FROM items').all(),
+      decks: db
+        .prepare('SELECT * FROM decks')
+        .all()
+        .map(d => ({ ...d, cards: JSON.parse(d.cards) })),
+    }),
+    cards: () =>
+      db
+        .prepare('SELECT data FROM cards')
+        .all()
+        .map(r => JSON.parse(r.data)),
+    saveCards: list => transaction(() => list.forEach(c => PUT_CARD.run(String(c.id), JSON.stringify(c)))),
+    apply(patch) {
+      dailyBackup();
+      return transaction(() => {
+        for (const t of Object.keys(COLUMNS))
+          for (const r of patch[t]?.put ?? []) PUT[t].run(...COLUMNS[t].map(k => sql(r[k])));
+        for (const t of ['items', 'decks', 'locations']) for (const id of patch[t]?.del ?? []) DEL[t].run(String(id));
+        INC.run();
+        return rev();
+      });
+    },
+    close: () => db.close(),
+  };
+}
+
+/* ---------- Server ---------- */
+/**
+ * @param dataDir     folder holding the database and its backups
+ * @param ports       ports to try, in order
+ * @param lan         also open local network access from the start
+ * @param requireKey  require the access key even from this computer (desktop app)
+ * @param updater     update module provided by the desktop app, null otherwise
+ */
+export async function startServer({
+  dataDir,
+  ports = [4321],
+  lan = false,
+  requireKey = false,
+  updater = null,
+  version = 'dev',
+}) {
+  mkdirSync(dataDir, { recursive: true });
+  const db = openDatabase(dataDir);
+  const keyFile = join(dataDir, 'access-key.txt');
+  if (!existsSync(keyFile)) writeFileSync(keyFile, randomBytes(18).toString('base64url'), { mode: 0o600 });
+  const key = readFileSync(keyFile, 'utf8').trim();
+  const addresses = () =>
+    Object.values(networkInterfaces())
+      .flat()
+      .filter(a => a.family === 'IPv4' && !a.internal)
+      .map(a => a.address);
+  let port = 0,
+    lanServer = null;
+  const machineNames = () => {
+    const name = hostname().toLowerCase();
+    return [name, name.replace(/(\.local)?$/, '.local')];
+  };
+  const isKnownHost = host =>
+    ['localhost', '127.0.0.1'].includes(host) || (lanServer && [...addresses(), ...machineNames()].includes(host));
+  const lanLinks = () => (lanServer ? addresses().map(a => `http://${a}:${lanServer.address().port}/?key=${key}`) : []);
+
+  function send(res, code, body, type = 'application/json') {
+    res.writeHead(code, {
+      'Content-Type': type + '; charset=utf-8',
+      'Cache-Control': 'no-store',
+      'X-Content-Type-Options': 'nosniff',
+      'Referrer-Policy': 'strict-origin-when-cross-origin',
+      'Content-Security-Policy': CSP,
+    });
+    res.end(type === 'application/json' ? JSON.stringify(body) : body);
+  }
+  async function readBody(req) {
+    let size = 0;
+    const chunks = [];
+    for await (const chunk of req) {
+      if ((size += chunk.length) > MAX_BODY) throw Object.assign(new Error('Request body too large'), { code: 413 });
+      chunks.push(chunk);
+    }
+    return JSON.parse(Buffer.concat(chunks).toString('utf8'));
+  }
+  const appInfo = local => ({
+    version,
+    desktop: !!updater,
+    local,
+    dataDir: local ? dataDir : null,
+    update: local && updater ? updater.status() : null,
+    network: local ? { active: !!lanServer, links: lanLinks() } : null,
+  });
+
+  async function handle(req, res) {
+    try {
+      const host = (req.headers.host || '').toLowerCase();
+      if (!isKnownHost(host.replace(/:\d+$/, ''))) return send(res, 403, 'Unknown host', 'text/plain');
+      const url = new URL(req.url, 'http://' + host),
+        path = url.pathname;
+      const local = ['127.0.0.1', '::1', '::ffff:127.0.0.1'].includes(req.socket.remoteAddress);
+      if (!local || requireKey) {
+        const given = url.searchParams.get('key');
+        if (given && safeEqual(given, key)) {
+          res.writeHead(302, {
+            Location: '/',
+            'Set-Cookie': `key=${key}; HttpOnly; SameSite=Strict; Path=/; Max-Age=31536000`,
+          });
+          return res.end();
+        }
+        const cookie = /(?:^|;\s*)key=([^;]+)/.exec(req.headers.cookie || '')?.[1] || '';
+        if (!safeEqual(cookie, key))
+          return send(res, 401, 'Access denied: open the full link, including its key.', 'text/plain');
+      }
+      if (req.method === 'GET') {
+        if (STATIC_FILES[path])
+          return send(res, 200, readFileSync(join(HERE, 'public', STATIC_FILES[path][0])), STATIC_FILES[path][1]);
+        if (path === '/api/rev') return send(res, 200, { rev: db.rev() });
+        if (path === '/api/state') return send(res, 200, db.state());
+        if (path === '/api/cards') return send(res, 200, db.cards());
+        if (path === '/api/app') return send(res, 200, appInfo(local));
+      }
+      if (req.method === 'POST') {
+        if (req.headers.origin !== 'http://' + host || !/^application\/json/.test(req.headers['content-type'] || ''))
+          return send(res, 403, { error: 'Origin not allowed' });
+        const body = await readBody(req);
+        if (path === '/api/patch') return send(res, 200, { rev: db.apply(body) });
+        if (path === '/api/cards') {
+          db.saveCards(body);
+          return send(res, 200, { ok: true });
+        }
+        // Anything that touches the app itself is only allowed from this computer.
+        if (['/api/ready', '/api/update', '/api/network'].includes(path) && !local)
+          return send(res, 403, { error: 'Only allowed from the host computer' });
+        if (path === '/api/ready')
+          return send(res, 200, { justUpdated: updater?.confirm() ?? false, ...appInfo(local) });
+        if (path === '/api/update' && updater) {
+          if (body.action === 'install') await updater.install();
+          else await updater.check();
+          return send(res, 200, appInfo(local));
+        }
+        if (path === '/api/network') {
+          if (body.active) await openLan();
+          else closeLan();
+          return send(res, 200, appInfo(local));
+        }
+      }
+      send(res, 404, { error: 'Not found' });
+    } catch (e) {
+      if (!res.headersSent) send(res, e.code === 413 ? 413 : 400, { error: e.message });
+      else res.end();
+    }
+  }
+  const listen = (address, candidates) =>
+    new Promise((resolve, reject) => {
+      const server = createServer(handle);
+      let i = 0;
+      server.on('error', e =>
+        e.code === 'EADDRINUSE' && ++i < candidates.length ? server.listen(candidates[i], address) : reject(e),
+      );
+      server.on('listening', () => resolve(server));
+      server.listen(candidates[0], address);
+    });
+  async function openLan() {
+    lanServer ??= await listen(
+      '0.0.0.0',
+      Array.from({ length: 10 }, (_, i) => port + 100 + i),
+    );
+  }
+  function closeLan() {
+    lanServer?.close();
+    lanServer?.closeAllConnections();
+    lanServer = null;
+  }
+
+  let mainServer;
+  try {
+    mainServer = await listen('127.0.0.1', ports);
+    port = mainServer.address().port;
+    if (lan) await openLan();
+  } catch (e) {
+    mainServer?.close();
+    db.close();
+    throw e;
+  }
+  return {
+    port,
+    key,
+    url: `http://127.0.0.1:${port}`,
+    lanLinks,
+    async close() {
+      closeLan();
+      await new Promise(done => {
+        mainServer.close(done);
+        mainServer.closeAllConnections();
+      });
+      db.close();
+    },
+  };
+}

@@ -1,6 +1,13 @@
-donnees/
 node_modules/
+dist/
+data/
+desktop/build-info.json
+.DS_Store
+
+# Private keys must never be committed.
+*private*.pem
+
+# Names used by early versions, kept here so that local leftovers are never published.
+donnees/
 sortie/
 cle-privee.pem
-bureau/empreinte.txt
-.DS_Store

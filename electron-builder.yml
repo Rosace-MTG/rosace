@@ -1,19 +1,25 @@
-appId: fr.collectionmagic.app
+appId: com.collectionmagic.app
 productName: Collection Magic
-directories: { output: sortie, buildResources: ressources }
-files: [app/**, bureau/**, package.json]
-icon: ressources/icone.png
+directories: { output: dist, buildResources: assets }
+files: [app/**, desktop/**, package.json]
+icon: assets/icon.png
 artifactName: Collection-Magic-${version}-${os}.${ext}
 publish: null
 npmRebuild: false
 electronLanguages: [fr, en-US, en]
-electronFuses: { runAsNode: false, enableNodeOptionsEnvironmentVariable: false, enableNodeCliInspectArguments: false, onlyLoadAppFromAsar: true }
+electronFuses:
+  {
+    runAsNode: false,
+    enableNodeOptionsEnvironmentVariable: false,
+    enableNodeCliInspectArguments: false,
+    onlyLoadAppFromAsar: true,
+  }
 win: { target: nsis }
 nsis: { oneClick: true, perMachine: false, deleteAppDataOnUninstall: false }
 mac:
   target: [{ target: dmg, arch: universal }]
   category: public.app-category.utilities
-  # Signature locale, sans compte Apple Developer : macOS demandera une confirmation à la première ouverture.
+  # Ad-hoc signature, without an Apple Developer account: macOS asks for confirmation on first launch.
   identity: '-'
   hardenedRuntime: false
 linux: { target: dir }

@@ -1,63 +1,66 @@
 # Collection Magic
 
-Application Windows et macOS pour ranger, retrouver et analyser une collection Magic exportée depuis ManaBox : cartes en images, emplacements, decks et statistiques.
+Desktop app for Windows and macOS to manage a Magic: The Gathering collection exported from [ManaBox](https://manabox.app): browse cards as images, find where each one is stored, build decks from what you own and explore statistics. The interface is in French.
 
-## Installer
+## Install
 
-Télécharge l'installeur dans la dernière [release](../../releases/latest) : `.exe` pour Windows, `.dmg` pour macOS (Intel et Apple Silicon).
+Download the installer from the [latest release](../../releases/latest): `.exe` for Windows, `.dmg` for macOS (Intel and Apple Silicon).
 
-L'application n'est pas signée par un certificat payant, le système demande donc une confirmation à la première ouverture :
+The app is not signed with a paid certificate, so the system asks for confirmation the first time:
 
-- **Windows** : « Informations complémentaires », puis « Exécuter quand même ».
-- **macOS** : ouvre-la une fois, puis Réglages Système > Confidentialité et sécurité > « Ouvrir quand même ».
+- **Windows**: "More info", then "Run anyway".
+- **macOS**: open it once, then go to System Settings > Privacy & Security > "Open Anyway".
 
-Les mises à jour suivantes se font depuis l'application, sans repasser par là.
+Later updates are installed from within the app.
 
-## Données
+## Data
 
-| Système | Dossier |
+| System | Folder |
 | --- | --- |
-| Windows | `%APPDATA%\Collection Magic\donnees` |
-| macOS | `~/Library/Application Support/Collection Magic/donnees` |
+| Windows | `%APPDATA%\Collection Magic\data` |
+| macOS | `~/Library/Application Support/Collection Magic/data` |
 
-`collection.db` est une base SQLite. `sauvegardes/` garde une copie par jour de modification, les 14 dernières. Désinstaller l'application n'efface pas ce dossier.
+`collection.db` is a SQLite database. `backups/` holds one copy per day of changes, for the last 14. Uninstalling the app does not delete this folder.
 
-## Développer
+## Development
 
-Node 22.13 ou plus récent.
+Requires Node 22.13 or later.
 
     npm ci
-    npm run app       # l'application de bureau
-    npm start         # dans le navigateur, sans Electron : http://localhost:4321
+    npm run desktop      # the desktop app
+    npm start            # in the browser, without Electron: http://localhost:4321
+    npm run start:lan    # same, also reachable from the local network
     npm test
 
-| Dossier | Rôle |
+| Folder | Purpose |
 | --- | --- |
-| `app/` | L'application : serveur HTTP + SQLite et interface. C'est ce que remplace une mise à jour. |
-| `bureau/` | Le socle Electron : fenêtre, choix de la version, mise à jour. |
-| `outils/` | Clés, empaquetage et signature. |
+| `app/` | The application: HTTP + SQLite server and UI. This is what an update replaces. |
+| `desktop/` | The Electron shell: window, version selection, updates. |
+| `scripts/` | Key generation, packaging and signing. |
 
-## Mettre en place le dépôt (une seule fois)
+The code is formatted with Prettier (`npx prettier --write .`).
 
-Le dépôt doit être **public** : l'application lit les releases sans compte GitHub.
+## Repository setup (once)
 
-1. `npm run cles` crée `bureau/cle-publique.pem` (à committer) et `cle-privee.pem` (ignorée par git).
-2. Ajoute le contenu de `cle-privee.pem` aux secrets du dépôt (Settings > Secrets and variables > Actions) sous le nom `SIGNATURE_MAJ`.
-3. Range `cle-privee.pem` en lieu sûr et supprime le fichier. Si elle est perdue, les applications installées ne pourront plus se mettre à jour seules.
+The repository must be **public**: the app reads releases without a GitHub account.
 
-## Publier une version
+1. `npm run keys` creates `desktop/update-public-key.pem` (commit it) and `update-private-key.pem` (ignored by git).
+2. Add the content of `update-private-key.pem` to the repository secrets (Settings > Secrets and variables > Actions) as `UPDATE_SIGNING_KEY`.
+3. Store `update-private-key.pem` somewhere safe and delete the file. If it is lost, installed apps can no longer update themselves.
 
-    npm version minor          # ou patch, ou major : crée le commit et le tag
+## Releasing
+
+    npm version minor          # or patch, or major: creates the commit and the tag
     git push --follow-tags
 
-GitHub Actions lance les tests, construit les installeurs, signe la mise à jour et publie la release. Les applications installées la voient au démarrage, puis toutes les six heures.
+GitHub Actions runs the tests, builds the installers, signs the update and publishes the release. Installed apps see it on startup, then every six hours.
 
-## Comment marche la mise à jour
+## How updates work
 
-Une release contient `application.json` (le dossier `app/` et son numéro de version) et `application.sig`, sa signature Ed25519. L'application vérifie la signature avec la clé publique qu'elle embarque avant d'écrire quoi que ce soit. Elle refuse un numéro de version inférieur, ou différent de celui de la release. Si la nouvelle version ne démarre pas, elle revient seule à la précédente.
+A release holds `update.json` (the `app/` folder and its version number) and `update.sig`, its Ed25519 signature. The app checks the signature against the public key it ships with before writing anything to disk. It refuses a version number that is lower than the current one, or different from the release. If the new version fails to start, the app rolls back to the previous one.
 
-Un changement dans `bureau/` ou de version d'Electron ne peut pas passer par ce chemin. L'application le détecte et propose alors de télécharger l'installeur.
+A change in `desktop/` or in the Electron version cannot go through this path. The app detects it and offers to download the installer instead.
 
 ---
 
-Images, textes et prix : [Scryfall](https://scryfall.com). Projet de fan, non affilié à Wizards of the Coast.
+Images, texts and prices: [Scryfall](https://scryfall.com). Unofficial fan project, not affiliated with Wizards of the Coast.

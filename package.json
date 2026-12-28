@@ -3,19 +3,19 @@
   "productName": "Collection Magic",
   "version": "1.0.1",
   "private": true,
-  "description": "Collection Magic: cartes, emplacements, decks et statistiques à partir des exports ManaBox",
+  "description": "Desktop app to browse, locate and build decks from a ManaBox Magic: The Gathering collection",
   "author": "Raphaël Mercié",
-  "main": "bureau/principal.cjs",
+  "main": "desktop/main.cjs",
   "engines": {
     "node": ">=22.13"
   },
   "scripts": {
-    "app": "electron .",
-    "start": "node --disable-warning=ExperimentalWarning serveur.mjs",
-    "reseau": "node --disable-warning=ExperimentalWarning serveur.mjs --reseau",
+    "desktop": "electron .",
+    "start": "node --disable-warning=ExperimentalWarning server.mjs",
+    "start:lan": "node --disable-warning=ExperimentalWarning server.mjs --lan",
     "test": "node --disable-warning=ExperimentalWarning --test \"tests/*.test.mjs\"",
-    "cles": "node outils/cles.mjs",
-    "dist": "node outils/preparer.mjs && electron-builder --publish never"
+    "keys": "node scripts/generate-keys.mjs",
+    "dist": "node scripts/prepare-build.mjs && electron-builder --publish never"
   },
   "devDependencies": {
     "electron": "45.8.2",

@@ -1,236 +1,728 @@
-/* Collection Magic : interface. Les données vivent dans SQLite via serveur.mjs ; Scryfall fournit images et infos. */
+/* Collection Magic UI. Data lives in SQLite behind server.mjs; Scryfall provides images and card details. */
 
-/* ---------- Outils ---------- */
-const $ = (s, r = document) => r.querySelector(s), $$ = (s, r = document) => [...r.querySelectorAll(s)];
-const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
-const norm = s => String(s ?? '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/[’`]/g, "'").replace(/œ/gi, 'oe').replace(/æ/gi, 'ae').toLowerCase().trim();
-const nf = new Intl.NumberFormat('fr-FR'), eurf = new Intl.NumberFormat('fr-FR', { style: 'currency', currency: 'EUR' });
-const N = n => nf.format(n), E = n => eurf.format(n), pl = (n, s, p = s + 's') => `${N(n)} ${Math.abs(n) >= 2 ? p : s}`;
-const sum = (a, f) => a.reduce((t, x) => t + f(x), 0), sleep = ms => new Promise(r => setTimeout(r, ms));
+/* ---------- Helpers ---------- */
+const $ = (s, r = document) => r.querySelector(s),
+  $$ = (s, r = document) => [...r.querySelectorAll(s)];
+const esc = s =>
+  String(s ?? '').replace(
+    /[&<>"']/g,
+    c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c],
+  );
+const norm = s =>
+  String(s ?? '')
+    .normalize('NFD')
+    .replace(/[\u0300-\u036f]/g, '')
+    .replace(/[’`]/g, "'")
+    .replace(/œ/gi, 'oe')
+    .replace(/æ/gi, 'ae')
+    .toLowerCase()
+    .trim();
+const nf = new Intl.NumberFormat('fr-FR'),
+  eurf = new Intl.NumberFormat('fr-FR', { style: 'currency', currency: 'EUR' });
+const N = n => nf.format(n),
+  E = n => eurf.format(n),
+  pl = (n, s, p = s + 's') => `${N(n)} ${Math.abs(n) >= 2 ? p : s}`;
+const sum = (a, f) => a.reduce((t, x) => t + f(x), 0),
+  sleep = ms => new Promise(r => setTimeout(r, ms));
 const uid = () => [...crypto.getRandomValues(new Uint8Array(12))].map(b => b.toString(16).padStart(2, '0')).join('');
-const groupBy = (a, f) => { const m = new Map(); for (const x of a) { const k = f(x); (m.get(k) ?? m.set(k, []).get(k)).push(x); } return m; };
+const groupBy = (a, f) => {
+  const m = new Map();
+  for (const x of a) {
+    const k = f(x);
+    (m.get(k) ?? m.set(k, []).get(k)).push(x);
+  }
+  return m;
+};
 const cmp = new Intl.Collator('fr', { numeric: true, sensitivity: 'base' }).compare;
-const opt = (list, v) => list.map(([k, l]) => `<option value="${esc(k)}"${k === v ? ' selected' : ''}>${esc(l)}</option>`).join('');
+const opt = (list, v) =>
+  list.map(([k, l]) => `<option value="${esc(k)}"${k === v ? ' selected' : ''}>${esc(l)}</option>`).join('');
 
-const LANGS = [['fr', 'Français'], ['en', 'Anglais'], ['de', 'Allemand'], ['es', 'Espagnol'], ['it', 'Italien'], ['pt', 'Portugais'], ['ja', 'Japonais'], ['ko', 'Coréen'], ['ru', 'Russe'], ['zhs', 'Chinois simplifié'], ['zht', 'Chinois traditionnel']];
-const CONDS = [['mint', 'Mint'], ['near_mint', 'Near Mint'], ['excellent', 'Excellent'], ['good', 'Good'], ['light_played', 'Light Played'], ['played', 'Played'], ['poor', 'Poor']];
-const FOILS = [['normal', 'Normale'], ['foil', 'Foil'], ['etched', 'Gravée']];
-const RAR = [['common', 'Commune'], ['uncommon', 'Peu commune'], ['rare', 'Rare'], ['mythic', 'Mythique'], ['special', 'Spéciale'], ['bonus', 'Bonus']];
-const COLORS = [['W', 'Blanc'], ['U', 'Bleu'], ['B', 'Noir'], ['R', 'Rouge'], ['G', 'Vert'], ['M', 'Multicolore'], ['C', 'Incolore'], ['L', 'Terrain']];
-const TYPES = [['Token', 'Jeton'], ['Land', 'Terrain'], ['Creature', 'Créature'], ['Planeswalker', 'Planeswalker'], ['Battle', 'Bataille'], ['Instant', 'Éphémère'], ['Sorcery', 'Rituel'], ['Artifact', 'Artefact'], ['Enchantment', 'Enchantement']];
-const TYPES_PL = { Token: 'Jetons', Land: 'Terrains', Creature: 'Créatures', Planeswalker: 'Planeswalkers', Battle: 'Batailles', Instant: 'Éphémères', Sorcery: 'Rituels', Artifact: 'Artefacts', Enchantment: 'Enchantements', '': 'Type inconnu' };
-const ZONES = [['cmd', 'Commandant'], ['main', 'Deck'], ['side', 'Réserve'], ['maybe', 'À l’essai']];
-const FORMATS = [['commander', 'Commander'], ['standard', 'Standard'], ['pioneer', 'Pioneer'], ['modern', 'Modern'], ['legacy', 'Legacy'], ['vintage', 'Vintage'], ['pauper', 'Pauper'], ['libre', 'Libre']];
+const LANGS = [
+  ['fr', 'Français'],
+  ['en', 'Anglais'],
+  ['de', 'Allemand'],
+  ['es', 'Espagnol'],
+  ['it', 'Italien'],
+  ['pt', 'Portugais'],
+  ['ja', 'Japonais'],
+  ['ko', 'Coréen'],
+  ['ru', 'Russe'],
+  ['zhs', 'Chinois simplifié'],
+  ['zht', 'Chinois traditionnel'],
+];
+const CONDS = [
+  ['mint', 'Mint'],
+  ['near_mint', 'Near Mint'],
+  ['excellent', 'Excellent'],
+  ['good', 'Good'],
+  ['light_played', 'Light Played'],
+  ['played', 'Played'],
+  ['poor', 'Poor'],
+];
+const FOILS = [
+  ['normal', 'Normale'],
+  ['foil', 'Foil'],
+  ['etched', 'Gravée'],
+];
+const RAR = [
+  ['common', 'Commune'],
+  ['uncommon', 'Peu commune'],
+  ['rare', 'Rare'],
+  ['mythic', 'Mythique'],
+  ['special', 'Spéciale'],
+  ['bonus', 'Bonus'],
+];
+const COLORS = [
+  ['W', 'Blanc'],
+  ['U', 'Bleu'],
+  ['B', 'Noir'],
+  ['R', 'Rouge'],
+  ['G', 'Vert'],
+  ['M', 'Multicolore'],
+  ['C', 'Incolore'],
+  ['L', 'Terrain'],
+];
+const TYPES = [
+  ['Token', 'Jeton'],
+  ['Land', 'Terrain'],
+  ['Creature', 'Créature'],
+  ['Planeswalker', 'Planeswalker'],
+  ['Battle', 'Bataille'],
+  ['Instant', 'Éphémère'],
+  ['Sorcery', 'Rituel'],
+  ['Artifact', 'Artefact'],
+  ['Enchantment', 'Enchantement'],
+];
+const TYPES_PL = {
+  Token: 'Jetons',
+  Land: 'Terrains',
+  Creature: 'Créatures',
+  Planeswalker: 'Planeswalkers',
+  Battle: 'Batailles',
+  Instant: 'Éphémères',
+  Sorcery: 'Rituels',
+  Artifact: 'Artefacts',
+  Enchantment: 'Enchantements',
+  '': 'Type inconnu',
+};
+const ZONES = [
+  ['cmd', 'Commandant'],
+  ['main', 'Deck'],
+  ['side', 'Réserve'],
+  ['maybe', 'À l’essai'],
+];
+const FORMATS = [
+  ['commander', 'Commander'],
+  ['standard', 'Standard'],
+  ['pioneer', 'Pioneer'],
+  ['modern', 'Modern'],
+  ['legacy', 'Legacy'],
+  ['vintage', 'Vintage'],
+  ['pauper', 'Pauper'],
+  ['casual', 'Libre'],
+];
 const label = (list, k) => list.find(x => x[0] === k)?.[1] ?? k ?? '';
 
-/* ---------- État ---------- */
-const S = { items: new Map, locations: new Map, decks: new Map, rev: 0 };
-const cards = new Map, byKey = new Map; // infos Scryfall : par identifiant d'édition, par nom
+/* ---------- State ---------- */
+const S = { items: new Map(), locations: new Map(), decks: new Map(), rev: 0 };
+const cards = new Map(),
+  byKey = new Map(); // Scryfall data, by printing id and by name
 let SETS = {};
-const pref = (() => { try { return JSON.parse(localStorage.getItem('prefs')) || {}; } catch { return {}; } })();
-const savePref = () => { try { localStorage.setItem('prefs', JSON.stringify(pref)); } catch { } };
-pref.tilt ??= '1'; pref.view ??= 'grid'; pref.group ??= 'print'; pref.img ??= 'card';
+const pref = (() => {
+  try {
+    return JSON.parse(localStorage.getItem('prefs')) || {};
+  } catch {
+    return {};
+  }
+})();
+const savePref = () => {
+  try {
+    localStorage.setItem('prefs', JSON.stringify(pref));
+  } catch {}
+};
+pref.tilt ??= '1';
+pref.view ??= 'grid';
+pref.group ??= 'print';
+pref.img ??= 'card';
 const F0 = { q: '', loc: '', col: [], type: '', rar: '', set: '', foil: '', dup: '', sort: 'name' };
-let F = { ...F0, col: [] }, sel = new Set, selMode = false, lastPick = null, shown = 0, groups = [], undo = [];
+let F = { ...F0, col: [] },
+  sel = new Set(),
+  selMode = false,
+  lastPick = null,
+  shown = 0,
+  groups = [],
+  undo = [];
 
 const frontKey = n => norm(String(n).split(' // ')[0]);
 const isToken = i => / Tokens$/.test(i.setn || '') || /token|emblem|art_series/.test(cards.get(i.sid)?.lay || '');
-const keyOf = i => (isToken(i) ? 'jeton:' : '') + frontKey(cards.get(i.sid)?.n || i.name);
+const keyOf = i => (isToken(i) ? 'token:' : '') + frontKey(cards.get(i.sid)?.n || i.name);
 const card = i => cards.get(i.sid) ?? {};
-const tr = i => { const c = card(i); return c.tr?.[i.lang] || null; };
+const tr = i => {
+  const c = card(i);
+  return c.tr?.[i.lang] || null;
+};
 const title = i => tr(i)?.n || i.name;
 const image = i => (pref.img === 'card' && tr(i)?.img) || card(i).img || '';
-const mainType = i => { if (isToken(i)) return 'Token'; const t = (card(i).t || '').split(' // ')[0]; return TYPES.find(x => t.includes(x[0]))?.[0] ?? ''; };
-const typeOfCard = c => { const t = (c?.t || '').split(' // ')[0]; return TYPES.find(x => t.includes(x[0]))?.[0] ?? ''; };
-const bucketC = c => { if (!c?.t) return ''; if (typeOfCard(c) === 'Land') return 'L'; const k = c.c || []; return k.length > 1 ? 'M' : k[0] || 'C'; };
+const mainType = i => {
+  if (isToken(i)) return 'Token';
+  const t = (card(i).t || '').split(' // ')[0];
+  return TYPES.find(x => t.includes(x[0]))?.[0] ?? '';
+};
+const typeOfCard = c => {
+  const t = (c?.t || '').split(' // ')[0];
+  return TYPES.find(x => t.includes(x[0]))?.[0] ?? '';
+};
+const bucketC = c => {
+  if (!c?.t) return '';
+  if (typeOfCard(c) === 'Land') return 'L';
+  const k = c.c || [];
+  return k.length > 1 ? 'M' : k[0] || 'C';
+};
 const bucket = i => bucketC(card(i));
-const price = i => { const c = card(i); return (i.foil === 'foil' ? c.eurf : i.foil === 'etched' ? c.eure ?? c.eurf : c.eur) ?? i.price ?? 0; };
+const price = i => {
+  const c = card(i);
+  return (i.foil === 'foil' ? c.eurf : i.foil === 'etched' ? (c.eure ?? c.eurf) : c.eur) ?? i.price ?? 0;
+};
 const locName = id => S.locations.get(id)?.name ?? 'Sans emplacement';
 const locs = () => [...S.locations.values()].sort((a, b) => (a.ord ?? 0) - (b.ord ?? 0) || cmp(a.name, b.name));
 const locOpts = (v, extra = []) => opt([...extra, ...locs().map(l => [l.id, l.name])], v);
 const items = () => [...S.items.values()];
-const same = i => [i.sid || i.name + i.setc + i.num, i.foil, i.cond, i.lang, +!!i.misprint, +!!i.altered, +!!i.signed, +!!i.proxy].join('|');
+const same = i =>
+  [i.sid || i.name + i.setc + i.num, i.foil, i.cond, i.lang, +!!i.misprint, +!!i.altered, +!!i.signed, +!!i.proxy].join(
+    '|',
+  );
 
-/* ---------- Écriture : chaque action est un lot de lignes, donc annulable ---------- */
+/* ---------- Writes: every action is a batch of rows, which makes it undoable ---------- */
 let chain = Promise.resolve();
 async function api(path, body) {
-  const r = await fetch(path, body === undefined ? {} : { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) });
+  const r = await fetch(
+    path,
+    body === undefined
+      ? {}
+      : { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) },
+  );
   const j = await r.json().catch(() => ({}));
-  if (!r.ok) throw new Error(j.erreur || 'Erreur ' + r.status);
+  if (!r.ok) throw new Error(j.error || 'HTTP ' + r.status);
   return j;
 }
 function apply(patch, msg, { keep = false, quiet = false } = {}) {
   const inv = {};
   for (const t of ['locations', 'items', 'decks']) {
-    const p = patch[t]; if (!p) continue;
-    const back = inv[t] = { put: [], del: [] };
-    for (const r of p.put ?? []) { const o = S[t].get(r.id); o ? back.put.push(o) : back.del.push(r.id); S[t].set(r.id, r); }
-    for (const id of p.del ?? []) { const o = S[t].get(id); if (o) back.put.push(o); S[t].delete(id); sel.delete(id); }
+    const p = patch[t];
+    if (!p) continue;
+    const back = (inv[t] = { put: [], del: [] });
+    for (const r of p.put ?? []) {
+      const o = S[t].get(r.id);
+      o ? back.put.push(o) : back.del.push(r.id);
+      S[t].set(r.id, r);
+    }
+    for (const id of p.del ?? []) {
+      const o = S[t].get(id);
+      if (o) back.put.push(o);
+      S[t].delete(id);
+      sel.delete(id);
+    }
   }
-  if (!keep) { undo.push(inv); if (undo.length > 30) undo.shift(); }
-  chain = chain.then(() => api('/api/patch', patch)).then(j => { S.rev = j.rev; }).catch(async e => {
-    undo = []; toast('Non enregistré : ' + e.message + '. La dernière version sauvegardée est rechargée.', false, 9000);
-    await load().catch(() => { }); render();
-  });
-  kIdx = null; if (!quiet) { render(); if (dlg.open && dlgRender) dlgRender(); }
+  if (!keep) {
+    undo.push(inv);
+    if (undo.length > 30) undo.shift();
+  }
+  chain = chain
+    .then(() => api('/api/patch', patch))
+    .then(j => {
+      S.rev = j.rev;
+    })
+    .catch(async e => {
+      undo = [];
+      toast('Non enregistré : ' + e.message + '. La dernière version sauvegardée est rechargée.', false, 9000);
+      await load().catch(() => {});
+      render();
+    });
+  kIdx = null;
+  if (!quiet) {
+    render();
+    if (dlg.open && dlgRender) dlgRender();
+  }
   if (msg) toast(msg, !keep);
 }
-function doUndo() { const p = undo.pop(); if (!p) return; apply(p, 'Annulé', { keep: true }); }
-let tt; const toastEl = $('#toast');
+function doUndo() {
+  const p = undo.pop();
+  if (!p) return;
+  apply(p, 'Annulé', { keep: true });
+}
+let tt;
+const toastEl = $('#toast');
 function toast(msg, canUndo = false, ms = 6000) {
-  // Une fenêtre modale rend le reste de la page inerte : le message s'affiche donc dedans.
-  const t = toastEl; ($('#ask[open]') || $('#dlg[open]') || document.body).append(t); t.innerHTML = `<span>${esc(msg)}</span>${canUndo ? '<button data-act="undo">Annuler</button>' : ''}`;
-  t.hidden = false; clearTimeout(tt); tt = setTimeout(() => { t.hidden = true; }, ms);
+  // A modal dialog makes the rest of the page inert, so the message is shown inside it.
+  const t = toastEl;
+  ($('#ask[open]') || $('#dlg[open]') || document.body).append(t);
+  t.innerHTML = `<span>${esc(msg)}</span>${canUndo ? '<button data-act="undo">Annuler</button>' : ''}`;
+  t.hidden = false;
+  clearTimeout(tt);
+  tt = setTimeout(() => {
+    t.hidden = true;
+  }, ms);
 }
 async function load() {
-  const j = await api('/api/etat');
+  const j = await api('/api/state');
   for (const t of ['locations', 'items', 'decks']) S[t] = new Map(j[t].map(r => [r.id, r]));
-  S.rev = j.rev; for (const id of sel) if (!S.items.has(id)) sel.delete(id);
+  S.rev = j.rev;
+  for (const id of sel) if (!S.items.has(id)) sel.delete(id);
 }
 document.addEventListener('visibilitychange', async () => {
   if (document.hidden) return;
-  try { await chain; const { rev } = await api('/api/rev'); if (rev !== S.rev) { undo = []; await load(); render(); } } catch { }
+  try {
+    await chain;
+    const { rev } = await api('/api/rev');
+    if (rev !== S.rev) {
+      undo = [];
+      await load();
+      render();
+    }
+  } catch {}
 });
 
-/* Ajoute des lignes dans un emplacement en fusionnant avec les cartes identiques. */
+/* Adds rows to a location, merging them with identical cards. */
 function merger() {
-  const put = new Map, del = new Set;
+  const put = new Map(),
+    del = new Set();
   const idx = new Map(items().map(i => [i.loc + '|' + same(i), i.id]));
   const cur = id => put.get(id) ?? S.items.get(id);
   return {
     add(row, qty) {
-      const k = row.loc + '|' + same(row), id = idx.get(k);
-      if (id && !del.has(id)) { const o = cur(id); put.set(id, { ...o, qty: o.qty + qty }); }
-      else { const n = { ...row, id: uid(), qty }; put.set(n.id, n); idx.set(k, n.id); }
+      const k = row.loc + '|' + same(row),
+        id = idx.get(k);
+      if (id && !del.has(id)) {
+        const o = cur(id);
+        put.set(id, { ...o, qty: o.qty + qty });
+      } else {
+        const n = { ...row, id: uid(), qty };
+        put.set(n.id, n);
+        idx.set(k, n.id);
+      }
     },
     take(id, qty) {
-      const o = cur(id); if (!o) return;
-      if (o.qty > qty) put.set(id, { ...o, qty: o.qty - qty }); else { put.delete(id); del.add(id); }
+      const o = cur(id);
+      if (!o) return;
+      if (o.qty > qty) put.set(id, { ...o, qty: o.qty - qty });
+      else {
+        put.delete(id);
+        del.add(id);
+      }
     },
-    change(id, fields) { const o = cur(id), q = o.qty; this.take(id, q); idx.delete(o.loc + '|' + same(o)); const n = { ...o, ...fields }, t = idx.get(n.loc + '|' + same(n)); if (t && !del.has(t)) { const x = cur(t); put.set(t, { ...x, qty: x.qty + q }); } else { del.delete(id); put.set(id, n); idx.set(n.loc + '|' + same(n), id); } },
-    get patch() { return { items: { put: [...put.values()], del: [...del] } }; },
+    change(id, fields) {
+      const o = cur(id),
+        q = o.qty;
+      this.take(id, q);
+      idx.delete(o.loc + '|' + same(o));
+      const n = { ...o, ...fields },
+        t = idx.get(n.loc + '|' + same(n));
+      if (t && !del.has(t)) {
+        const x = cur(t);
+        put.set(t, { ...x, qty: x.qty + q });
+      } else {
+        del.delete(id);
+        put.set(id, n);
+        idx.set(n.loc + '|' + same(n), id);
+      }
+    },
+    get patch() {
+      return { items: { put: [...put.values()], del: [...del] } };
+    },
   };
 }
 
 /* ---------- Scryfall ---------- */
 const API = 'https://api.scryfall.com';
-let sfNext = 0, stopSync = false;
+let sfNext = 0,
+  stopSync = false;
 async function sf(path, body, gap = 550) {
-  const w = sfNext - Date.now(); sfNext = Math.max(Date.now(), sfNext) + gap; if (w > 0) await sleep(w);
-  const r = await fetch(path.startsWith('http') ? path : API + path, body ? { method: 'POST', headers: { 'Content-Type': 'application/json', Accept: 'application/json' }, body: JSON.stringify(body) } : { headers: { Accept: 'application/json' } });
+  const w = sfNext - Date.now();
+  sfNext = Math.max(Date.now(), sfNext) + gap;
+  if (w > 0) await sleep(w);
+  const r = await fetch(
+    path.startsWith('http') ? path : API + path,
+    body
+      ? {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json', Accept: 'application/json' },
+          body: JSON.stringify(body),
+        }
+      : { headers: { Accept: 'application/json' } },
+  );
   if (r.status === 404) return null;
-  if (r.status === 429) { sfNext = Date.now() + 40000; return sf(path, body, gap); }
+  if (r.status === 429) {
+    sfNext = Date.now() + 40000;
+    return sf(path, body, gap);
+  }
   if (!r.ok) throw new Error('Scryfall répond ' + r.status);
   return r.json();
 }
-const num = v => v == null ? null : +v;
+const num = v => (v == null ? null : +v);
 function compact(c) {
-  const f = c.card_faces || [], u = c.image_uris || f[0]?.image_uris, join = (k, s = ' // ') => c[k] ?? f.map(x => x[k]).filter(Boolean).join(s);
+  const f = c.card_faces || [],
+    u = c.image_uris || f[0]?.image_uris,
+    join = (k, s = ' // ') =>
+      c[k] ??
+      f
+        .map(x => x[k])
+        .filter(Boolean)
+        .join(s);
   const o = {
-    id: c.id, oid: c.oracle_id || f[0]?.oracle_id, n: c.name, lang: c.lang, mc: c.mana_cost || f.map(x => x.mana_cost).filter(Boolean).join(' // '), cmc: c.cmc ?? 0,
-    t: join('type_line'), x: join('oracle_text', '\n//\n'), c: c.colors || f[0]?.colors || [], ci: c.color_identity || [], r: c.rarity, set: c.set, sn: c.set_name, num: c.collector_number, rel: c.released_at,
-    eur: num(c.prices?.eur), eurf: num(c.prices?.eur_foil), eure: num(c.prices?.eur_etched), leg: Object.keys(c.legalities || {}).filter(k => c.legalities[k] === 'legal' || c.legalities[k] === 'restricted'),
-    lay: c.layout, rk: c.edhrec_rank, pt: c.power != null ? c.power + '/' + c.toughness : f[0]?.power != null ? f[0].power + '/' + f[0].toughness : '',
-    img: u?.normal, imb: f[1]?.image_uris?.normal, url: c.scryfall_uri, at: Date.now(),
+    id: c.id,
+    oid: c.oracle_id || f[0]?.oracle_id,
+    n: c.name,
+    lang: c.lang,
+    mc:
+      c.mana_cost ||
+      f
+        .map(x => x.mana_cost)
+        .filter(Boolean)
+        .join(' // '),
+    cmc: c.cmc ?? 0,
+    t: join('type_line'),
+    x: join('oracle_text', '\n//\n'),
+    c: c.colors || f[0]?.colors || [],
+    ci: c.color_identity || [],
+    r: c.rarity,
+    set: c.set,
+    sn: c.set_name,
+    num: c.collector_number,
+    rel: c.released_at,
+    eur: num(c.prices?.eur),
+    eurf: num(c.prices?.eur_foil),
+    eure: num(c.prices?.eur_etched),
+    leg: Object.keys(c.legalities || {}).filter(k => c.legalities[k] === 'legal' || c.legalities[k] === 'restricted'),
+    lay: c.layout,
+    rk: c.edhrec_rank,
+    pt: c.power != null ? c.power + '/' + c.toughness : f[0]?.power != null ? f[0].power + '/' + f[0].toughness : '',
+    img: u?.normal,
+    imb: f[1]?.image_uris?.normal,
+    url: c.scryfall_uri,
+    at: Date.now(),
   };
   if (c.lang !== 'en') o.tr = { [c.lang]: localized(c) };
   return o;
 }
 function localized(c) {
-  const f = c.card_faces || [], g = (k, s = ' // ') => c[k] ?? f.map(x => x[k]).filter(Boolean).join(s), u = c.image_uris || f[0]?.image_uris;
+  const f = c.card_faces || [],
+    g = (k, s = ' // ') =>
+      c[k] ??
+      f
+        .map(x => x[k])
+        .filter(Boolean)
+        .join(s),
+    u = c.image_uris || f[0]?.image_uris;
   const ok = c.image_status === 'highres_scan' || c.image_status === 'lowres';
-  return { n: g('printed_name') || null, t: g('printed_type_line') || null, x: g('printed_text', '\n//\n') || null, img: ok ? u?.normal : null, imb: ok ? f[1]?.image_uris?.normal : null };
+  return {
+    n: g('printed_name') || null,
+    t: g('printed_type_line') || null,
+    x: g('printed_text', '\n//\n') || null,
+    img: ok ? u?.normal : null,
+    imb: ok ? f[1]?.image_uris?.normal : null,
+  };
 }
-function remember(c) { cards.set(c.id, c); if (!c.nf && !/token|emblem|art_series/.test(c.lay || '')) { const k = frontKey(c.n); if (!byKey.has(k) || (!byKey.get(k).img && c.img)) byKey.set(k, c); } }
-async function store(list) { if (!list.length) return; list.forEach(remember); await api('/api/cartes', list); }
+function remember(c) {
+  cards.set(c.id, c);
+  if (!c.nf && !/token|emblem|art_series/.test(c.lay || '')) {
+    const k = frontKey(c.n);
+    if (!byKey.has(k) || (!byKey.get(k).img && c.img)) byKey.set(k, c);
+  }
+}
+async function store(list) {
+  if (!list.length) return;
+  list.forEach(remember);
+  await api('/api/cards', list);
+}
 
 let syncing = false;
 async function sync(prices = false) {
-  if (syncing) return; syncing = true; stopSync = false;
-  const bar = $('#sync'), show = (t, a, b) => { bar.hidden = false; bar.innerHTML = `<span>${esc(t)}</span><progress max="${b}" value="${a}"></progress><span>${N(a)} / ${N(b)}</span>`; };
-  let since = 0; const refresh = force => { if (force || Date.now() - since > 2500) { since = Date.now(); render(true); } };
+  if (syncing) return;
+  syncing = true;
+  stopSync = false;
+  const bar = $('#sync'),
+    show = (t, a, b) => {
+      bar.hidden = false;
+      bar.innerHTML = `<span>${esc(t)}</span><progress max="${b}" value="${a}"></progress><span>${N(a)} / ${N(b)}</span>`;
+    };
+  let since = 0;
+  const refresh = force => {
+    if (force || Date.now() - since > 2500) {
+      since = Date.now();
+      render(true);
+    }
+  };
   try {
     const known = c => c && !(prices && Date.now() - (c.at || 0) > 36e5);
-    const need = [...new Set([...items().map(i => i.sid), ...(prices ? [...cards.keys()].filter(k => k !== '_sets') : [])])].filter(s => s && !known(cards.get(s)));
+    const need = [
+      ...new Set([...items().map(i => i.sid), ...(prices ? [...cards.keys()].filter(k => k !== '_sets') : [])]),
+    ].filter(s => s && !known(cards.get(s)));
     for (let k = 0; k < need.length; k += 75) {
       show(prices ? 'Mise à jour des prix' : 'Images et infos des cartes', k, need.length);
-      const ids = need.slice(k, k + 75), r = await sf('/cards/collection', { identifiers: ids.map(id => ({ id })) });
+      const ids = need.slice(k, k + 75),
+        r = await sf('/cards/collection', { identifiers: ids.map(id => ({ id })) });
       const got = new Map((r?.data || []).map(c => [c.id, compact(c)]));
-      await store(ids.map(id => { const o = cards.get(id), c = got.get(id); return c ? { ...c, tr: { ...o?.tr, ...c.tr } } : o ? { ...o, at: Date.now() } : { id, nf: 1, at: Date.now() }; }));
+      await store(
+        ids.map(id => {
+          const o = cards.get(id),
+            c = got.get(id);
+          return c ? { ...c, tr: { ...o?.tr, ...c.tr } } : o ? { ...o, at: Date.now() } : { id, nf: 1, at: Date.now() };
+        }),
+      );
       refresh();
     }
     if (!SETS.at || Date.now() - SETS.at > 7 * 864e5) {
       const r = await sf('/sets', undefined, 150);
-      if (r) { SETS = { id: '_sets', at: Date.now(), d: Object.fromEntries(r.data.map(s => [s.code, [s.printed_size || s.card_count, s.released_at, s.name]])) }; await api('/api/cartes', [SETS]); }
+      if (r) {
+        SETS = {
+          id: '_sets',
+          at: Date.now(),
+          d: Object.fromEntries(r.data.map(s => [s.code, [s.printed_size || s.card_count, s.released_at, s.name]])),
+        };
+        await api('/api/cards', [SETS]);
+      }
     }
     refresh(true);
-    // Noms, textes et images dans la langue de la carte : par édition quand on en a beaucoup, sinon une par une.
-    const want = new Map;
-    for (const i of items()) { const c = cards.get(i.sid); if (c && !c.nf && i.lang && i.lang !== 'en' && c.tr?.[i.lang] === undefined) want.set(i.sid + i.lang, { c, lang: i.lang }); }
-    const total = want.size; let done = 0;
-    for (const list of groupBy([...want.values()], w => w.c.set + '|' + w.lang).values()) {
-      const { c: { set }, lang } = list[0], out = [], put = (c, t) => out.push({ ...c, tr: { ...c.tr, [lang]: t } });
-      if (list.length > 8) {
-        const by = new Map; let page = `/cards/search?q=${encodeURIComponent(`e:${set} lang:${lang}`)}&unique=prints&include_extras=true&include_variations=true`;
-        while (page) { show('Noms et images en langue d’origine', done, total); const r = await sf(page); r?.data.forEach(c => by.set(c.collector_number, c)); page = r?.has_more ? r.next_page : null; }
-        for (const w of list) { const c = by.get(w.c.num); put(cards.get(w.c.id), c ? localized(c) : 0); }
-      } else for (const w of list) { const c = await sf(`/cards/${encodeURIComponent(set)}/${encodeURIComponent(w.c.num)}/${lang}`, undefined, 130); put(cards.get(w.c.id), c ? localized(c) : 0); }
-      await store(out); done += list.length; show('Noms et images en langue d’origine', done, total); refresh();
+    // Names, texts and images in the card's own language: per set when many are needed, one by one otherwise.
+    const want = new Map();
+    for (const i of items()) {
+      const c = cards.get(i.sid);
+      if (c && !c.nf && i.lang && i.lang !== 'en' && c.tr?.[i.lang] === undefined)
+        want.set(i.sid + i.lang, { c, lang: i.lang });
     }
-    bar.hidden = true; syncing = false; if (need.length || total) refresh(true);
+    const total = want.size;
+    let done = 0;
+    for (const list of groupBy([...want.values()], w => w.c.set + '|' + w.lang).values()) {
+      const {
+          c: { set },
+          lang,
+        } = list[0],
+        out = [],
+        put = (c, t) => out.push({ ...c, tr: { ...c.tr, [lang]: t } });
+      if (list.length > 8) {
+        const by = new Map();
+        let page = `/cards/search?q=${encodeURIComponent(`e:${set} lang:${lang}`)}&unique=prints&include_extras=true&include_variations=true`;
+        while (page) {
+          show('Noms et images en langue d’origine', done, total);
+          const r = await sf(page);
+          r?.data.forEach(c => by.set(c.collector_number, c));
+          page = r?.has_more ? r.next_page : null;
+        }
+        for (const w of list) {
+          const c = by.get(w.c.num);
+          put(cards.get(w.c.id), c ? localized(c) : 0);
+        }
+      } else
+        for (const w of list) {
+          const c = await sf(
+            `/cards/${encodeURIComponent(set)}/${encodeURIComponent(w.c.num)}/${lang}`,
+            undefined,
+            130,
+          );
+          put(cards.get(w.c.id), c ? localized(c) : 0);
+        }
+      await store(out);
+      done += list.length;
+      show('Noms et images en langue d’origine', done, total);
+      refresh();
+    }
+    bar.hidden = true;
+    syncing = false;
+    if (need.length || total) refresh(true);
     if (prices) toast(need.length ? 'Prix à jour' : 'Les prix datent de moins d’une heure, rien à faire');
   } catch (e) {
-    bar.hidden = false; bar.innerHTML = `<span>Scryfall est injoignable, les images et infos manquantes attendront. (${esc(e.message)})</span><button data-act="retry">Réessayer</button>`;
-  } finally { syncing = false; }
+    bar.hidden = false;
+    bar.innerHTML = `<span>Scryfall est injoignable, les images et infos manquantes attendront. (${esc(e.message)})</span><button data-act="retry">Réessayer</button>`;
+  } finally {
+    syncing = false;
+  }
 }
 
-/* ---------- CSV ManaBox ---------- */
+/* ---------- ManaBox CSV ---------- */
 function parseCSV(t) {
-  const rows = []; let r = [], f = '', q = false; t = t.replace(/^\ufeff/, '');
-  const sep = (t.split(/\r?\n/, 1)[0].match(/;/g) || []).length > (t.split(/\r?\n/, 1)[0].match(/,/g) || []).length ? ';' : ',';
+  const rows = [];
+  let r = [],
+    f = '',
+    q = false;
+  t = t.replace(/^\ufeff/, '');
+  const sep =
+    (t.split(/\r?\n/, 1)[0].match(/;/g) || []).length > (t.split(/\r?\n/, 1)[0].match(/,/g) || []).length ? ';' : ',';
   for (let i = 0; i < t.length; i++) {
     const c = t[i];
-    if (q) { if (c === '"') { if (t[i + 1] === '"') { f += '"'; i++; } else q = false; } else f += c; }
-    else if (c === '"') q = true; else if (c === sep) { r.push(f); f = ''; }
-    else if (c === '\n') { r.push(f.replace(/\r$/, '')); rows.push(r); r = []; f = ''; } else f += c;
+    if (q) {
+      if (c === '"') {
+        if (t[i + 1] === '"') {
+          f += '"';
+          i++;
+        } else q = false;
+      } else f += c;
+    } else if (c === '"') q = true;
+    else if (c === sep) {
+      r.push(f);
+      f = '';
+    } else if (c === '\n') {
+      r.push(f.replace(/\r$/, ''));
+      rows.push(r);
+      r = [];
+      f = '';
+    } else f += c;
   }
-  if (f || r.length) { r.push(f.replace(/\r$/, '')); rows.push(r); }
+  if (f || r.length) {
+    r.push(f.replace(/\r$/, ''));
+    rows.push(r);
+  }
   return rows.filter(x => x.length > 1 || x[0]);
 }
-const COL = { 'Binder Name': 'bin', 'Binder Type': 'btype', Name: 'name', 'Set code': 'setc', 'Set name': 'setn', 'Collector number': 'num', Foil: 'foil', Rarity: 'rarity', Quantity: 'qty', 'ManaBox ID': 'mbid', 'Scryfall ID': 'sid', 'Purchase price': 'price', Misprint: 'misprint', Altered: 'altered', Signed: 'signed', Condition: 'cond', Language: 'lang', Proxy: 'proxy', 'Purchase price currency': 'cur', Added: 'added' };
+const COL = {
+  'Binder Name': 'bin',
+  'Binder Type': 'btype',
+  Name: 'name',
+  'Set code': 'setc',
+  'Set name': 'setn',
+  'Collector number': 'num',
+  Foil: 'foil',
+  Rarity: 'rarity',
+  Quantity: 'qty',
+  'ManaBox ID': 'mbid',
+  'Scryfall ID': 'sid',
+  'Purchase price': 'price',
+  Misprint: 'misprint',
+  Altered: 'altered',
+  Signed: 'signed',
+  Condition: 'cond',
+  Language: 'lang',
+  Proxy: 'proxy',
+  'Purchase price currency': 'cur',
+  Added: 'added',
+};
 function readManaBox(text) {
-  const [head, ...rows] = parseCSV(text), low = Object.fromEntries(Object.entries(COL).map(([k, v]) => [k.toLowerCase(), v])), h = (head || []).map(x => low[x.trim().toLowerCase()]);
-  if (!h.includes('name') || !h.includes('qty')) throw new Error('ce n’est pas un export ManaBox : colonnes « Name » et « Quantity » introuvables');
-  let bad = 0; const out = [];
+  const [head, ...rows] = parseCSV(text),
+    low = Object.fromEntries(Object.entries(COL).map(([k, v]) => [k.toLowerCase(), v])),
+    h = (head || []).map(x => low[x.trim().toLowerCase()]);
+  if (!h.includes('name') || !h.includes('qty'))
+    throw new Error('ce n’est pas un export ManaBox : colonnes « Name » et « Quantity » introuvables');
+  let bad = 0;
+  const out = [];
   for (const r of rows) {
-    const o = {}; h.forEach((k, i) => { if (k) o[k] = (r[i] ?? '').trim(); });
-    const qty = parseInt(o.qty, 10); if (!o.name || !(qty > 0)) { bad++; continue; }
+    const o = {};
+    h.forEach((k, i) => {
+      if (k) o[k] = (r[i] ?? '').trim();
+    });
+    const qty = parseInt(o.qty, 10);
+    if (!o.name || !(qty > 0)) {
+      bad++;
+      continue;
+    }
     for (const k of ['misprint', 'altered', 'signed', 'proxy']) o[k] = o[k] === 'true' ? 1 : 0;
-    out.push({ ...o, qty, price: o.price ? parseFloat(o.price.replace(',', '.')) : null, foil: o.foil || 'normal', lang: o.lang || 'en', cond: o.cond || 'near_mint', bin: o.bin || '' });
+    out.push({
+      ...o,
+      qty,
+      price: o.price ? parseFloat(o.price.replace(',', '.')) : null,
+      foil: o.foil || 'normal',
+      lang: o.lang || 'en',
+      cond: o.cond || 'near_mint',
+      bin: o.bin || '',
+    });
   }
   return { rows: out, bad };
 }
 function toCSV(list) {
-  const q = v => { v = String(v ?? ''); return /[",\n]/.test(v) ? '"' + v.replace(/"/g, '""') + '"' : v; }, b = v => v ? 'true' : 'false';
-  return [Object.keys(COL).join(','), ...list.map(i => Object.values(COL).map(k => q(k === 'bin' ? locName(i.loc) : k === 'btype' ? 'binder' : ['misprint', 'altered', 'signed', 'proxy'].includes(k) ? b(i[k]) : i[k])).join(','))].join('\n');
+  const q = v => {
+      v = String(v ?? '');
+      return /[",\n]/.test(v) ? '"' + v.replace(/"/g, '""') + '"' : v;
+    },
+    b = v => (v ? 'true' : 'false');
+  return [
+    Object.keys(COL).join(','),
+    ...list.map(i =>
+      Object.values(COL)
+        .map(k =>
+          q(
+            k === 'bin'
+              ? locName(i.loc)
+              : k === 'btype'
+                ? 'binder'
+                : ['misprint', 'altered', 'signed', 'proxy'].includes(k)
+                  ? b(i[k])
+                  : i[k],
+          ),
+        )
+        .join(','),
+    ),
+  ].join('\n');
 }
-function download(name, text, type) { const a = document.createElement('a'); a.href = URL.createObjectURL(new Blob([text], { type })); a.download = name; a.click(); setTimeout(() => URL.revokeObjectURL(a.href), 5000); }
-const today = () => { const d = new Date; return [d.getFullYear(), d.getMonth() + 1, d.getDate()].map(x => String(x).padStart(2, '0')).join('-'); };
-async function copy(t) { try { await navigator.clipboard.writeText(t); } catch { const a = document.createElement('textarea'); a.value = t; ($('dialog[open]') || document.body).append(a); a.select(); document.execCommand('copy'); a.remove(); } toast('Copié'); }
+function download(name, text, type) {
+  const a = document.createElement('a');
+  a.href = URL.createObjectURL(new Blob([text], { type }));
+  a.download = name;
+  a.click();
+  setTimeout(() => URL.revokeObjectURL(a.href), 5000);
+}
+const today = () => {
+  const d = new Date();
+  return [d.getFullYear(), d.getMonth() + 1, d.getDate()].map(x => String(x).padStart(2, '0')).join('-');
+};
+async function copy(t) {
+  try {
+    await navigator.clipboard.writeText(t);
+  } catch {
+    const a = document.createElement('textarea');
+    a.value = t;
+    ($('dialog[open]') || document.body).append(a);
+    a.select();
+    document.execCommand('copy');
+    a.remove();
+  }
+  toast('Copié');
+}
 
-/* ---------- Dialogues ---------- */
+/* ---------- Dialogs ---------- */
 let dlgRender = null;
 const dlg = $('#dlg');
-function openDlg(html, cls = '') { dlg.className = cls; dlg.innerHTML = `<button class="x" data-act="close" aria-label="Fermer">×</button>${html}`; if (!dlg.open) dlg.showModal(); }
-function liveDlg(fn, cls) { dlgRender = () => { const y = dlg.scrollTop, h = fn(); if (h == null) return dlg.close(); openDlg(h, cls); dlg.scrollTop = y; }; dlgRender(); }
-dlg.addEventListener('close', () => { if (dlg.open) return; dlgRender = null; if (dlg.contains(toastEl)) document.body.append(toastEl); });
-for (const d of [dlg, $('#ask')]) d.addEventListener('click', e => { if (e.target === d) d.close(); });
-function ask(titre, body, ok = 'Valider', danger = false) {
-  const d = $('#ask'); d.innerHTML = `<form method="dialog"><h2>${esc(titre)}</h2>${body}<div class="row end"><button value="" formnovalidate>Annuler</button><button value="ok" class="${danger ? 'danger' : 'hot'}">${esc(ok)}</button></div></form>`;
-  d.returnValue = ''; d.showModal();
-  return new Promise(res => d.addEventListener('close', () => res(d.returnValue === 'ok' ? Object.fromEntries(new FormData($('form', d))) : null), { once: true }));
+function openDlg(html, cls = '') {
+  dlg.className = cls;
+  dlg.innerHTML = `<button class="x" data-act="close" aria-label="Fermer">×</button>${html}`;
+  if (!dlg.open) dlg.showModal();
 }
-const newLoc = (name, src = null) => ({ id: uid(), name, src, note: null, ord: Math.max(0, ...locs().map(l => l.ord ?? 0)) + 1 });
+function liveDlg(fn, cls) {
+  dlgRender = () => {
+    const y = dlg.scrollTop,
+      h = fn();
+    if (h == null) return dlg.close();
+    openDlg(h, cls);
+    dlg.scrollTop = y;
+  };
+  dlgRender();
+}
+dlg.addEventListener('close', () => {
+  if (dlg.open) return;
+  dlgRender = null;
+  if (dlg.contains(toastEl)) document.body.append(toastEl);
+});
+for (const d of [dlg, $('#ask')])
+  d.addEventListener('click', e => {
+    if (e.target === d) d.close();
+  });
+function ask(title, body, ok = 'Valider', danger = false) {
+  const d = $('#ask');
+  d.innerHTML = `<form method="dialog"><h2>${esc(title)}</h2>${body}<div class="row end"><button value="" formnovalidate>Annuler</button><button value="ok" class="${danger ? 'danger' : 'hot'}">${esc(ok)}</button></div></form>`;
+  d.returnValue = '';
+  d.showModal();
+  return new Promise(res =>
+    d.addEventListener(
+      'close',
+      () => res(d.returnValue === 'ok' ? Object.fromEntries(new FormData($('form', d))) : null),
+      { once: true },
+    ),
+  );
+}
+const newLoc = (name, src = null) => ({
+  id: uid(),
+  name,
+  src,
+  note: null,
+  ord: Math.max(0, ...locs().map(l => l.ord ?? 0)) + 1,
+});
 const RULE = `<fieldset><legend>Combien d’exemplaires</legend>
   <label><input type="radio" name="rule" value="all" checked> Tous</label>
   <label><input type="radio" name="rule" value="n"> Seulement <input class="n" type="number" name="n" min="1" value="1" aria-label="Nombre d’exemplaires"> de chaque carte</label>
@@ -240,12 +732,16 @@ function byRule(list, r) {
   const out = [];
   for (const g of groupBy(list, r.rule === 'n' ? i => i.sid + i.foil : keyOf).values()) {
     let left = r.rule === 'n' ? Math.max(0, +r.n) : Math.max(0, sum(g, i => i.qty) - Math.max(0, +r.k));
-    for (const i of g) { const n = Math.min(i.qty, left); if (n) out.push([i, n]); left -= n; }
+    for (const i of g) {
+      const n = Math.min(i.qty, left);
+      if (n) out.push([i, n]);
+      left -= n;
+    }
   }
   return out;
 }
 
-/* ---------- Page Cartes ---------- */
+/* ---------- Cards page ---------- */
 function filtered() {
   const words = norm(F.q).split(/\s+/).filter(Boolean);
   const out = [];
@@ -254,10 +750,17 @@ function filtered() {
     if (F.rar && i.rarity !== F.rar) continue;
     if (F.set && i.setc !== F.set) continue;
     if (F.foil && (F.foil === 'normal') !== (i.foil === 'normal')) continue;
-    if (F.type && mainType(i) !== F.type && !(F.type !== 'Token' && !isToken(i) && (card(i).t || '').split(' // ')[0].includes(F.type))) continue;
+    if (
+      F.type &&
+      mainType(i) !== F.type &&
+      !(F.type !== 'Token' && !isToken(i) && (card(i).t || '').split(' // ')[0].includes(F.type))
+    )
+      continue;
     if (F.col.length && !F.col.includes(bucket(i))) continue;
     if (words.length) {
-      const c = card(i), t = tr(i), name = norm(i.name + ' ' + (t?.n || ''));
+      const c = card(i),
+        t = tr(i),
+        name = norm(i.name + ' ' + (t?.n || ''));
       const hay = name + ' ' + norm([t?.t, c.t, i.setn, i.setc, t?.x, c.x].join(' '));
       if (!words.every(w => hay.includes(w))) continue;
       i._hit = words.every(w => name.includes(w)) ? 0 : 1;
@@ -278,42 +781,91 @@ const SORTS = {
 };
 function computeGroups() {
   const list = filtered();
-  let g = [...groupBy(list, pref.group === 'name' ? keyOf : i => (i.sid || i.name) + '|' + i.foil)].map(([key, it]) => ({ key, items: it, qty: sum(it, i => i.qty), rep: it[0], val: sum(it, i => i.qty * price(i)), hit: Math.min(...it.map(i => i._hit)) }));
-  if (F.dup) g = g.filter(x => F.dup === '1' ? x.qty === 1 : F.dup === '2' ? x.qty >= 2 : x.qty > 4);
-  const s = SORTS[F.sort][1], byName = SORTS.name[1];
+  let g = [...groupBy(list, pref.group === 'name' ? keyOf : i => (i.sid || i.name) + '|' + i.foil)].map(
+    ([key, it]) => ({
+      key,
+      items: it,
+      qty: sum(it, i => i.qty),
+      rep: it[0],
+      val: sum(it, i => i.qty * price(i)),
+      hit: Math.min(...it.map(i => i._hit)),
+    }),
+  );
+  if (F.dup) g = g.filter(x => (F.dup === '1' ? x.qty === 1 : F.dup === '2' ? x.qty >= 2 : x.qty > 4));
+  const s = SORTS[F.sort][1],
+    byName = SORTS.name[1];
   g.sort((a, b) => a.hit - b.hit || s(a, b) || byName(a, b));
-  groups = g; return list;
+  groups = g;
+  return list;
 }
-const where = g => { const l = [...new Set(g.items.map(i => i.loc))]; return l.length > 1 ? `${l.length} emplacements` : locName(l[0]); };
+const where = g => {
+  const l = [...new Set(g.items.map(i => i.loc))];
+  return l.length > 1 ? `${l.length} emplacements` : locName(l[0]);
+};
 const picked = g => g.items.every(i => sel.has(i.id));
 const fx = i => `<span class="fx${i?.foil === 'etched' ? ' foil etched' : i?.foil === 'foil' ? ' foil' : ''}"></span>`;
-const pic = (i, eager) => `<span class="ph" data-c="${bucket(i)}"><b>${esc(title(i))}</b><i>${esc(i.setn)}</i></span>${image(i) ? `<img src="${esc(image(i))}" alt="" loading="${eager ? 'eager' : 'lazy'}" decoding="async">` : ''}${fx(i)}`;
+const pic = (i, eager) =>
+  `<span class="ph" data-c="${bucket(i)}"><b>${esc(title(i))}</b><i>${esc(i.setn)}</i></span>${image(i) ? `<img src="${esc(image(i))}" alt="" loading="${eager ? 'eager' : 'lazy'}" decoding="async">` : ''}${fx(i)}`;
 function tile(g) {
   const i = g.rep;
   return `<article class="card${picked(g) ? ' on' : ''}" data-g="${esc(g.key)}"><button class="face" data-act="card" aria-label="${esc(title(i))}">${pic(i)}</button>
   <label class="ck"><input type="checkbox" data-act="pick"${picked(g) ? ' checked' : ''} aria-label="Sélectionner ${esc(title(i))}"></label>
   ${g.qty > 1 ? `<span class="q">×${N(g.qty)}</span>` : ''}<b class="nm">${esc(title(i))}</b><small>${esc(where(g))}</small><small>${E(price(i))}${i.foil !== 'normal' ? ' · ' + label(FOILS, i.foil).toLowerCase() : ''}</small></article>`;
 }
-const pips = s => String(s || '').split(' // ').map(p => (p.match(/\{[^}]+\}/g) || []).map(x => { const k = x.slice(1, -1); return `<i class="pip" data-c="${esc(k)}">${esc(k.replace('/P', 'φ'))}</i>`; }).join('')).join(' // ');
+const pips = s =>
+  String(s || '')
+    .split(' // ')
+    .map(p =>
+      (p.match(/\{[^}]+\}/g) || [])
+        .map(x => {
+          const k = x.slice(1, -1);
+          return `<i class="pip" data-c="${esc(k)}">${esc(k.replace('/P', 'φ'))}</i>`;
+        })
+        .join(''),
+    )
+    .join(' // ');
 function rowT(g) {
-  const i = g.rep, c = card(i);
+  const i = g.rep,
+    c = card(i);
   return `<tr class="${picked(g) ? 'on' : ''}" data-g="${esc(g.key)}" data-img="${esc(image(i))}"><td class="cc"><input type="checkbox" data-act="pick"${picked(g) ? ' checked' : ''} aria-label="Sélectionner ${esc(title(i))}"></td><td class="nr">${N(g.qty)}</td>
   <td><button class="lnk" data-act="card">${esc(title(i))}</button>${title(i) !== i.name ? `<small>${esc(i.name)}</small>` : ''}</td><td>${pips(c.mc)}</td><td>${esc(tr(i)?.t || c.t || '')}</td><td>${esc(i.setn)} <small>${esc(i.num)}${i.foil !== 'normal' ? ', ' + label(FOILS, i.foil).toLowerCase() : ''}</small></td><td>${esc(where(g))}</td><td class="nr">${E(price(i))}</td></tr>`;
 }
-const STEP = 120; let io, feed = null, units = []; // feed : liste longue affichée au fil du défilement ; units : ce qu'on peut sélectionner
+const STEP = 120;
+let io,
+  feed = null,
+  units = []; // feed: long list rendered while scrolling; units: what can be selected
 function more() {
-  const box = $('#list'); if (!box || !feed) return;
-  const part = feed.list.slice(shown, shown + STEP); shown += part.length; box.insertAdjacentHTML('beforeend', part.map(feed.tpl).join(''));
+  const box = $('#list');
+  if (!box || !feed) return;
+  const part = feed.list.slice(shown, shown + STEP);
+  shown += part.length;
+  box.insertAdjacentHTML('beforeend', part.map(feed.tpl).join(''));
 }
 function startFeed(n) {
-  shown = 0; do more(); while (shown < Math.min(n, feed.list.length));
-  io?.disconnect(); io = new IntersectionObserver(e => { if (e[0].isIntersecting && feed && shown < feed.list.length) { more(); io.unobserve(e[0].target); io.observe(e[0].target); } }, { rootMargin: '900px' }); if ($('#end')) io.observe($('#end'));
+  shown = 0;
+  do more();
+  while (shown < Math.min(n, feed.list.length));
+  io?.disconnect();
+  io = new IntersectionObserver(
+    e => {
+      if (e[0].isIntersecting && feed && shown < feed.list.length) {
+        more();
+        io.unobserve(e[0].target);
+        io.observe(e[0].target);
+      }
+    },
+    { rootMargin: '900px' },
+  );
+  if ($('#end')) io.observe($('#end'));
 }
 const nFilters = () => ['type', 'rar', 'set', 'foil', 'dup'].filter(k => F[k]).length + F.col.length;
 function pageCards(soft) {
   if (!S.items.size) return empty();
   const keepN = soft ? Math.max(shown, STEP) : STEP;
-  const list = computeGroups(), l = S.locations.get(F.loc), q = sum(groups, g => g.qty), v = sum(groups, g => g.val);
+  const list = computeGroups(),
+    l = S.locations.get(F.loc),
+    q = sum(groups, g => g.qty),
+    v = sum(groups, g => g.val);
   const sets = [...new Map(items().map(i => [i.setc, i.setn]))].sort((a, b) => cmp(a[1], b[1]));
   const act = document.activeElement?.id === 'q' ? [$('#q').selectionStart, $('#q').selectionEnd] : null;
   const filt = `<div class="filters" id="filters"${pref.filt || nFilters() ? '' : ' data-shut'}>
@@ -321,8 +873,23 @@ function pageCards(soft) {
       <select id="f-type" data-f="type" aria-label="Type">${opt([['', 'Tous les types'], ...TYPES], F.type)}</select>
       <select id="f-rar" data-f="rar" aria-label="Rareté">${opt([['', 'Toutes les raretés'], ...RAR], F.rar)}</select>
       <select id="f-set" data-f="set" aria-label="Édition">${opt([['', 'Toutes les éditions'], ...sets], F.set)}</select>
-      <select id="f-foil" data-f="foil" aria-label="Finition">${opt([['', 'Foil ou non'], ['foil', 'Foil seulement'], ['normal', 'Sans foil']], F.foil)}</select>
-      <select id="f-dup" data-f="dup" aria-label="Exemplaires">${opt([['', 'Tout nombre d’exemplaires'], ['1', 'Un seul exemplaire'], ['2', 'Au moins 2'], ['5', 'Plus de 4']], F.dup)}</select>
+      <select id="f-foil" data-f="foil" aria-label="Finition">${opt(
+        [
+          ['', 'Foil ou non'],
+          ['foil', 'Foil seulement'],
+          ['normal', 'Sans foil'],
+        ],
+        F.foil,
+      )}</select>
+      <select id="f-dup" data-f="dup" aria-label="Exemplaires">${opt(
+        [
+          ['', 'Tout nombre d’exemplaires'],
+          ['1', 'Un seul exemplaire'],
+          ['2', 'Au moins 2'],
+          ['5', 'Plus de 4'],
+        ],
+        F.dup,
+      )}</select>
       ${nFilters() ? '<button data-act="clear">Effacer les filtres</button>' : ''}
     </div>`;
   $('#main').innerHTML = `
@@ -333,71 +900,205 @@ function pageCards(soft) {
   <section class="head"><h1>${l ? esc(l.name) : 'Toutes les cartes'}</h1><p>${pl(q, 'carte')}, ${pl(groups.length, pref.group === 'name' ? 'nom différent' : 'édition différente', pref.group === 'name' ? 'noms différents' : 'éditions différentes')}, ${E(v)}</p>
     <div class="row">${l ? `<button data-act="edit-loc" data-id="${esc(l.id)}">Gérer</button><button data-act="deck-from" data-id="${esc(l.id)}">En faire un deck</button>` : ''}
     <button data-act="selmode" aria-pressed="${selMode}">Sélectionner</button>
-    <select id="f-sort" data-f="sort" aria-label="Trier par">${opt(Object.entries(SORTS).map(([k, x]) => [k, 'Tri : ' + x[0].toLowerCase()]), F.sort)}</select>
-    <select id="p-group" data-p="group" aria-label="Regrouper">${opt([['print', 'Une ligne par édition'], ['name', 'Une ligne par nom']], pref.group)}</select>
-    <select id="p-view" data-p="view" aria-label="Affichage">${opt([['grid', 'Images'], ['table', 'Tableau']], pref.view)}</select></div></section>
+    <select id="f-sort" data-f="sort" aria-label="Trier par">${opt(
+      Object.entries(SORTS).map(([k, x]) => [k, 'Tri : ' + x[0].toLowerCase()]),
+      F.sort,
+    )}</select>
+    <select id="p-group" data-p="group" aria-label="Regrouper">${opt(
+      [
+        ['print', 'Une ligne par édition'],
+        ['name', 'Une ligne par nom'],
+      ],
+      pref.group,
+    )}</select>
+    <select id="p-view" data-p="view" aria-label="Affichage">${opt(
+      [
+        ['grid', 'Images'],
+        ['table', 'Tableau'],
+      ],
+      pref.view,
+    )}</select></div></section>
   ${!list.length || !groups.length ? '<p class="none">Aucune carte ne correspond. Essaie un mot de moins ou efface les filtres.</p>' : pref.view === 'grid' ? `<div class="grid${selMode || sel.size ? ' picking' : ''}" id="list"></div>` : `<div class="scroll"><table><thead><tr><th></th><th class="nr">Qté</th><th>Carte</th><th>Coût</th><th>Type</th><th>Édition</th><th>Emplacement</th><th class="nr">Prix</th></tr></thead><tbody id="list"></tbody></table></div>`}
   <div id="end"></div>`;
-  feed = { list: groups, tpl: pref.view === 'grid' ? tile : rowT }; units = groups.map(g => ({ key: g.key, ids: g.items.map(i => i.id), q: g.qty })); startFeed(keepN);
-  if (act) { $('#q').focus(); $('#q').setSelectionRange(...act); }
+  feed = { list: groups, tpl: pref.view === 'grid' ? tile : rowT };
+  units = groups.map(g => ({ key: g.key, ids: g.items.map(i => i.id), q: g.qty }));
+  startFeed(keepN);
+  if (act) {
+    $('#q').focus();
+    $('#q').setSelectionRange(...act);
+  }
 }
 function empty() {
-  $('#main').innerHTML = `<section class="empty"><div class="fan" aria-hidden="true"><i></i><i></i><i></i></div><div><h1>Ta collection est vide pour l’instant</h1>
+  $('#main').innerHTML =
+    `<section class="empty"><div class="fan" aria-hidden="true"><i></i><i></i><i></i></div><div><h1>Ta collection est vide pour l’instant</h1>
   <p>Exporte ta collection depuis ManaBox au format CSV, puis importe le fichier. Chaque classeur devient un emplacement, et les images arrivent ensuite toutes seules.</p>
   <div class="row"><button class="hot" data-act="import">Importer un CSV ManaBox</button><button data-act="add-card">Ajouter une carte à la main</button><button data-act="restore">Restaurer une sauvegarde</button></div></div></section>`;
 }
 
-/* ---------- Actions groupées ---------- */
+/* ---------- Bulk actions ---------- */
 function drawBulk() {
-  const b = $('#bulk'), dk = page === 'deck' && deckTab === 'deck', on = (selMode || sel.size) && (page === 'cartes' || dk); b.hidden = !on; document.body.classList.toggle('bulk', !!on); $('#main').classList.toggle('picking', !!on); if (!on) return;
+  const b = $('#bulk'),
+    dk = page === 'deck' && deckTab === 'deck',
+    on = (selMode || sel.size) && (page === 'cards' || dk);
+  b.hidden = !on;
+  document.body.classList.toggle('bulk', !!on);
+  $('#main').classList.toggle('picking', !!on);
+  if (!on) return;
   if (dk) {
-    const cs = deckChosen(), n = sum(cs, c => c.q);
-    b.innerHTML = `<b>${n ? `${pl(n, 'carte')} ${n > 1 ? 'sélectionnées' : 'sélectionnée'}` : 'Touche des cartes pour les sélectionner'}</b><button data-act="sel-all">Tout prendre (${N(sum(units, u => u.q))})</button>${n ? '<button data-act="dk-move">Déplacer</button><button data-act="dk-zone">Changer de zone</button><button data-act="dk-copy">Copier la liste</button><button class="danger" data-act="dk-off">Retirer du deck</button>' : ''}<button data-act="sel-none">Terminer</button>`; return;
+    const cs = deckChosen(),
+      n = sum(cs, c => c.q);
+    b.innerHTML = `<b>${n ? `${pl(n, 'carte')} ${n > 1 ? 'sélectionnées' : 'sélectionnée'}` : 'Touche des cartes pour les sélectionner'}</b><button data-act="sel-all">Tout prendre (${N(sum(units, u => u.q))})</button>${n ? '<button data-act="dk-move">Déplacer</button><button data-act="dk-zone">Changer de zone</button><button data-act="dk-copy">Copier la liste</button><button class="danger" data-act="dk-off">Retirer du deck</button>' : ''}<button data-act="sel-none">Terminer</button>`;
+    return;
   }
   const l = [...sel].map(id => S.items.get(id)).filter(Boolean);
-  b.innerHTML = `<b>${l.length ? pl(sum(l, i => i.qty), 'carte') + ' ' + (sum(l, i => i.qty) > 1 ? 'sélectionnées' : 'sélectionnée') : 'Touche des cartes pour les sélectionner'}</b>
+  b.innerHTML = `<b>${
+    l.length
+      ? pl(
+          sum(l, i => i.qty),
+          'carte',
+        ) +
+        ' ' +
+        (sum(l, i => i.qty) > 1 ? 'sélectionnées' : 'sélectionnée')
+      : 'Touche des cartes pour les sélectionner'
+  }</b>
   <button data-act="sel-all">Tout prendre (${N(sum(units, u => u.q))})</button>${l.length ? `<button data-act="b-move">Déplacer</button><button data-act="b-deck">Ajouter à un deck</button><button data-act="b-edit">Modifier</button><button data-act="b-csv">Exporter</button><button class="danger" data-act="b-del">Supprimer</button>` : ''}<button data-act="sel-none">Terminer</button>`;
 }
 const chosen = () => [...sel].map(id => S.items.get(id)).filter(Boolean);
-async function askLoc(titre, body, ok) {
-  const r = await ask(titre, `<label>Emplacement<select name="loc">${locOpts('', [['+', 'Nouvel emplacement…']])}</select></label><label class="newloc">Nom du nouvel emplacement<input name="nom" maxlength="80"></label>${body}`, ok);
-  if (!r) return null; if (r.loc !== '+') return r;
-  if (!r.nom.trim()) { toast('Il faut un nom pour le nouvel emplacement'); return null; }
-  const l = newLoc(r.nom.trim()); return { ...r, loc: l.id, add: l };
+async function askLoc(title, body, ok) {
+  const r = await ask(
+    title,
+    `<label>Emplacement<select name="loc">${locOpts('', [['+', 'Nouvel emplacement…']])}</select></label><label class="newloc">Nom du nouvel emplacement<input name="newName" maxlength="80"></label>${body}`,
+    ok,
+  );
+  if (!r) return null;
+  if (r.loc !== '+') return r;
+  if (!r.newName.trim()) {
+    toast('Il faut un nom pour le nouvel emplacement');
+    return null;
+  }
+  const l = newLoc(r.newName.trim());
+  return { ...r, loc: l.id, add: l };
 }
 async function bulkMove(list) {
-  const r = await askLoc(`Déplacer ${pl(sum(list, i => i.qty), 'carte')}`, RULE, 'Déplacer'); if (!r) return;
-  const m = merger(); let n = 0;
-  for (const [i, q] of byRule(list, r)) if (i.loc !== r.loc) { m.take(i.id, q); m.add({ ...i, loc: r.loc }, q); n += q; }
+  const r = await askLoc(
+    `Déplacer ${pl(
+      sum(list, i => i.qty),
+      'carte',
+    )}`,
+    RULE,
+    'Déplacer',
+  );
+  if (!r) return;
+  const m = merger();
+  let n = 0;
+  for (const [i, q] of byRule(list, r))
+    if (i.loc !== r.loc) {
+      m.take(i.id, q);
+      m.add({ ...i, loc: r.loc }, q);
+      n += q;
+    }
   if (!n) return toast('Rien à déplacer');
-  sel.clear(); apply({ ...(r.add && { locations: { put: [r.add] } }), ...m.patch }, `${pl(n, 'carte')} vers ${r.add?.name ?? locName(r.loc)}`);
+  sel.clear();
+  apply(
+    { ...(r.add && { locations: { put: [r.add] } }), ...m.patch },
+    `${pl(n, 'carte')} vers ${r.add?.name ?? locName(r.loc)}`,
+  );
 }
 async function bulkDel(list) {
-  const r = await ask(`Supprimer ${pl(sum(list, i => i.qty), 'carte')} ?`, `<p>Les cartes sont retirées de la collection. Tu peux annuler juste après.</p>${RULE}`, 'Supprimer', true); if (!r) return;
-  const m = merger(); let n = 0; for (const [i, q] of byRule(list, r)) { m.take(i.id, q); n += q; }
-  if (!n) return toast('Rien à supprimer'); sel.clear(); apply(m.patch, `${pl(n, 'carte')} ${n > 1 ? 'supprimées' : 'supprimée'}`);
+  const r = await ask(
+    `Supprimer ${pl(
+      sum(list, i => i.qty),
+      'carte',
+    )} ?`,
+    `<p>Les cartes sont retirées de la collection. Tu peux annuler juste après.</p>${RULE}`,
+    'Supprimer',
+    true,
+  );
+  if (!r) return;
+  const m = merger();
+  let n = 0;
+  for (const [i, q] of byRule(list, r)) {
+    m.take(i.id, q);
+    n += q;
+  }
+  if (!n) return toast('Rien à supprimer');
+  sel.clear();
+  apply(m.patch, `${pl(n, 'carte')} ${n > 1 ? 'supprimées' : 'supprimée'}`);
 }
 async function bulkEdit(list) {
   const k = [['', 'Ne pas changer']];
-  const r = await ask(`Modifier ${pl(sum(list, i => i.qty), 'carte')}`, `<label>État<select name="cond">${opt([...k, ...CONDS], '')}</select></label><label>Langue<select name="lang">${opt([...k, ...LANGS], '')}</select></label><label>Finition<select name="foil">${opt([...k, ...FOILS], '')}</select></label>`, 'Modifier'); if (!r) return;
-  const f = Object.fromEntries(Object.entries(r).filter(x => x[1])); if (!Object.keys(f).length) return;
-  const m = merger(); list.forEach(i => m.change(i.id, f)); sel.clear(); apply(m.patch, `${pl(sum(list, i => i.qty), 'carte')} ${sum(list, i => i.qty) > 1 ? 'modifiées' : 'modifiée'}`); if (f.lang) sync();
+  const r = await ask(
+    `Modifier ${pl(
+      sum(list, i => i.qty),
+      'carte',
+    )}`,
+    `<label>État<select name="cond">${opt([...k, ...CONDS], '')}</select></label><label>Langue<select name="lang">${opt([...k, ...LANGS], '')}</select></label><label>Finition<select name="foil">${opt([...k, ...FOILS], '')}</select></label>`,
+    'Modifier',
+  );
+  if (!r) return;
+  const f = Object.fromEntries(Object.entries(r).filter(x => x[1]));
+  if (!Object.keys(f).length) return;
+  const m = merger();
+  list.forEach(i => m.change(i.id, f));
+  sel.clear();
+  apply(
+    m.patch,
+    `${pl(
+      sum(list, i => i.qty),
+      'carte',
+    )} ${sum(list, i => i.qty) > 1 ? 'modifiées' : 'modifiée'}`,
+  );
+  if (f.lang) sync();
 }
 async function addToDeck(list) {
-  const r = await ask('Ajouter à un deck', `<label>Deck<select name="d">${opt([...[...S.decks.values()].map(d => [d.id, d.name]), ['+', 'Nouveau deck…']], '')}</select></label><label class="newloc" data-for="d">Nom du nouveau deck<input name="nom" maxlength="80"></label><label>Exemplaires<select name="q">${opt([['1', 'Un de chaque'], ['all', 'Tous les exemplaires sélectionnés']], '1')}</select></label>`, 'Ajouter'); if (!r) return;
-  let d = S.decks.get(r.d); if (!d) { if (!r.nom.trim()) return toast('Il faut un nom pour le nouveau deck'); d = mkDeck(r.nom.trim()); }
-  const cs = d.cards.map(c => ({ ...c })); let n = 0;
-  for (const [k, g] of groupBy(list.filter(i => !isToken(i)), keyOf)) { const q = r.q === 'all' ? sum(g, i => i.qty) : 1, o = cs.find(c => c.k === k && c.z !== 'maybe'); n += q; o ? o.q += q : cs.push({ k, n: g[0].name, q, z: 'main' }); }
-  if (!n) return toast('Les jetons ne vont pas dans un deck'); sel.clear(); apply({ decks: { put: [{ ...d, cards: cs }] } }, `${pl(n, 'carte')} ${n > 1 ? 'ajoutées' : 'ajoutée'} à ${d.name}`);
+  const r = await ask(
+    'Ajouter à un deck',
+    `<label>Deck<select name="d">${opt([...[...S.decks.values()].map(d => [d.id, d.name]), ['+', 'Nouveau deck…']], '')}</select></label><label class="newloc" data-for="d">Nom du nouveau deck<input name="newName" maxlength="80"></label><label>Exemplaires<select name="q">${opt(
+      [
+        ['1', 'Un de chaque'],
+        ['all', 'Tous les exemplaires sélectionnés'],
+      ],
+      '1',
+    )}</select></label>`,
+    'Ajouter',
+  );
+  if (!r) return;
+  let d = S.decks.get(r.d);
+  if (!d) {
+    if (!r.newName.trim()) return toast('Il faut un nom pour le nouveau deck');
+    d = mkDeck(r.newName.trim());
+  }
+  const cs = d.cards.map(c => ({ ...c }));
+  let n = 0;
+  for (const [k, g] of groupBy(
+    list.filter(i => !isToken(i)),
+    keyOf,
+  )) {
+    const q = r.q === 'all' ? sum(g, i => i.qty) : 1,
+      o = cs.find(c => c.k === k && c.z !== 'maybe');
+    n += q;
+    o ? (o.q += q) : cs.push({ k, n: g[0].name, q, z: 'main' });
+  }
+  if (!n) return toast('Les jetons ne vont pas dans un deck');
+  sel.clear();
+  apply({ decks: { put: [{ ...d, cards: cs }] } }, `${pl(n, 'carte')} ${n > 1 ? 'ajoutées' : 'ajoutée'} à ${d.name}`);
 }
 
-/* ---------- Fiche carte ---------- */
+/* ---------- Card details ---------- */
 let face = 0;
 function cardDlg(first) {
-  face = 0; const k = keyOf(first), focus = first.id; let last = first;
+  face = 0;
+  const k = keyOf(first),
+    focus = first.id;
+  let last = first;
   liveDlg(() => {
-    const all = items().filter(i => keyOf(i) === k), cur = S.items.get(focus) ?? all.find(i => i.sid === last.sid) ?? all[0]; if (!cur) return null; last = cur;
-    const c = card(cur), t = tr(cur), src = face ? (pref.img === 'card' && t?.imb) || c.imb : image(cur);
+    const all = items().filter(i => keyOf(i) === k),
+      cur = S.items.get(focus) ?? all.find(i => i.sid === last.sid) ?? all[0];
+    if (!cur) return null;
+    last = cur;
+    const c = card(cur),
+      t = tr(cur),
+      src = face ? (pref.img === 'card' && t?.imb) || c.imb : image(cur);
     const used = [...S.decks.values()].filter(d => d.cards.some(x => x.k === k));
     return `<div class="sheet"><div class="big"><div class="face">${face ? '' : pic(cur, true)}${face && src ? `<img src="${esc(src)}" alt="">${fx(cur)}` : ''}</div>${c.imb ? '<button data-act="flip">Retourner</button>' : ''}</div>
     <div><h2>${esc(title(cur))}</h2>${title(cur) !== cur.name ? `<p class="sub">${esc(cur.name)}</p>` : ''}<p>${pips(c.mc)} ${esc(t?.t || c.t || 'Infos Scryfall pas encore chargées')}${c.pt ? ' · ' + esc(c.pt) : ''}</p>
@@ -405,515 +1106,1942 @@ function cardDlg(first) {
     <p class="sub">${esc(cur.setn)}, n° ${esc(cur.num)}, ${esc(label(RAR, cur.rarity).toLowerCase())}. ${cur.price != null ? `Prix au scan ${E(cur.price)}` : 'Sans prix au scan'}${c.eur != null || c.eurf != null ? `, aujourd’hui ${E(price(cur))}` : ''}.${c.leg ? (c.leg.includes('commander') ? ' Jouable en Commander.' : isToken(cur) ? '' : ' Interdite ou hors format en Commander.') : ''}</p>
     ${used.length ? `<p>Dans ${used.map(d => `<a href="#deck-${esc(d.id)}" data-act="close">${esc(d.name)}</a>`).join(', ')}</p>` : ''}
     <div class="row"><button data-act="one-deck" data-id="${esc(cur.id)}">Ajouter à un deck</button>${/^https:\/\/scryfall\.com\//.test(c.url || '') ? `<a class="btn" href="${esc(c.url)}" target="_blank" rel="noopener noreferrer">Voir sur Scryfall</a>` : ''}</div></div></div>
-    <h3>Où elle est rangée (${N(sum(all, i => i.qty))})</h3><div class="copies">${all.sort((a, b) => cmp(locName(a.loc), locName(b.loc))).map(i => `<div class="copy" data-i="${esc(i.id)}">
+    <h3>Où elle est rangée (${N(sum(all, i => i.qty))})</h3><div class="copies">${all
+      .sort((a, b) => cmp(locName(a.loc), locName(b.loc)))
+      .map(
+        i => `<div class="copy" data-i="${esc(i.id)}">
       <div class="stp"><button data-act="dec" aria-label="Retirer un exemplaire">−</button><b>${N(i.qty)}</b><button data-act="inc" aria-label="Ajouter un exemplaire">+</button></div>
       <span class="ed">${esc(i.setn)} <small>${esc(i.num)}</small></span>
       <select data-e="loc" aria-label="Emplacement">${locOpts(i.loc)}</select><select data-e="foil" aria-label="Finition">${opt(FOILS, i.foil)}</select><select data-e="lang" aria-label="Langue">${opt(LANGS, i.lang)}</select><select data-e="cond" aria-label="État">${opt(CONDS, i.cond)}</select>
-      ${i.qty > 1 ? '<button data-act="part">Déplacer une partie</button>' : ''}<button class="danger" data-act="rm">Supprimer</button></div>`).join('')}</div>`;
+      ${i.qty > 1 ? '<button data-act="part">Déplacer une partie</button>' : ''}<button class="danger" data-act="rm">Supprimer</button></div>`,
+      )
+      .join('')}</div>`;
   }, 'wide');
 }
 
-/* ---------- Ajout manuel ---------- */
+/* ---------- Manual add ---------- */
 let found = [];
 function addDlg() {
-  dlgRender = null; found = [];
-  openDlg(`<h2>Ajouter une carte</h2><form id="find" class="row"><input id="find-q" type="search" placeholder="Nom français ou anglais" aria-label="Nom de la carte" required><button class="hot">Chercher</button></form>
+  dlgRender = null;
+  found = [];
+  openDlg(
+    `<h2>Ajouter une carte</h2><form id="find" class="row"><input id="find-q" type="search" placeholder="Nom français ou anglais" aria-label="Nom de la carte" required><button class="hot">Chercher</button></form>
   <div class="row opts"><label>Emplacement<select id="a-loc">${locOpts(pref.aloc, locs().length ? [] : [['+', 'Ma collection']])}</select></label><label>Nombre<input id="a-qty" type="number" min="1" max="999" value="1"></label><label>Langue<select id="a-lang">${opt(LANGS, pref.alang || 'fr')}</select></label><label>Finition<select id="a-foil">${opt(FOILS, 'normal')}</select></label><label>État<select id="a-cond">${opt(CONDS, 'near_mint')}</select></label></div>
-  <div id="res"><p class="sub">Choisis l’édition dans les résultats pour l’ajouter.</p></div>`, 'wide');
+  <div id="res"><p class="sub">Choisis l’édition dans les résultats pour l’ajouter.</p></div>`,
+    'wide',
+  );
   $('#find-q').focus();
 }
 async function findCards(q, unique = 'prints') {
-  const clean = q.replace(/["\\]/g, ' ').trim(), base = `&unique=${unique}&order=released&include_extras=true`;
-  const r = await sf(`/cards/search?q=${encodeURIComponent(clean.split(/\s+/).map(w => `name:"${w}"`).join(' '))}${base}`) ?? await sf(`/cards/search?q=${encodeURIComponent(`lang:any "${clean}"`)}&include_multilingual=true${base}`);
+  const clean = q.replace(/["\\]/g, ' ').trim(),
+    base = `&unique=${unique}&order=released&include_extras=true`;
+  const r =
+    (await sf(
+      `/cards/search?q=${encodeURIComponent(
+        clean
+          .split(/\s+/)
+          .map(w => `name:"${w}"`)
+          .join(' '),
+      )}${base}`,
+    )) ?? (await sf(`/cards/search?q=${encodeURIComponent(`lang:any "${clean}"`)}&include_multilingual=true${base}`));
   return (r?.data || []).slice(0, 60).map(compact);
 }
 
 /* ---------- Import ---------- */
 let imp = null;
 async function readFiles(files) {
-  const rows = [], names = []; let bad = 0;
-  for (const f of files) { try { const r = readManaBox(await f.text()); r.rows.forEach(x => { x.bin ||= f.name.replace(/\.csv$/i, ''); }); rows.push(...r.rows); bad += r.bad; names.push(f.name); } catch (e) { toast(`${f.name} : ${e.message}`, false, 9000); } }
+  const rows = [],
+    names = [];
+  let bad = 0;
+  for (const f of files) {
+    try {
+      const r = readManaBox(await f.text());
+      r.rows.forEach(x => {
+        x.bin ||= f.name.replace(/\.csv$/i, '');
+      });
+      rows.push(...r.rows);
+      bad += r.bad;
+      names.push(f.name);
+    } catch (e) {
+      toast(`${f.name} : ${e.message}`, false, 9000);
+    }
+  }
   if (!rows.length) return;
-  const bins = [...groupBy(rows, r => r.bin)].map(([src, rs]) => ({ src, rows: rs, on: true, to: locs().find(l => l.src === src || (!l.src && l.name === src) || l.name === src)?.id ?? '+' }));
+  const bins = [...groupBy(rows, r => r.bin)].map(([src, rs]) => ({
+    src,
+    rows: rs,
+    on: true,
+    to: locs().find(l => l.src === src || (!l.src && l.name === src) || l.name === src)?.id ?? '+',
+  }));
   imp = { names, bad, bins, mode: bins.some(b => b.to !== '+' && items().some(i => i.loc === b.to)) ? 'sync' : 'add' };
   liveDlg(importHtml, 'wide');
 }
 function importPlan() {
-  const add = [], bins = imp.bins.filter(b => b.on), m = merger(), dest = new Map; let plus = 0, minus = 0;
-  for (const b of bins) { let id = b.to; if (id === '+') { id = dest.get(b.src); if (!id) { const l = newLoc(b.src, b.src); l.ord += add.length; add.push(l); dest.set(b.src, id = l.id); } } b.id = id; }
-  if (imp.mode === 'add') for (const b of bins) for (const r of b.rows) { m.add(rowItem(r, b.id), r.qty); plus += r.qty; }
+  const add = [],
+    bins = imp.bins.filter(b => b.on),
+    m = merger(),
+    dest = new Map();
+  let plus = 0,
+    minus = 0;
+  for (const b of bins) {
+    let id = b.to;
+    if (id === '+') {
+      id = dest.get(b.src);
+      if (!id) {
+        const l = newLoc(b.src, b.src);
+        l.ord += add.length;
+        add.push(l);
+        dest.set(b.src, (id = l.id));
+      }
+    }
+    b.id = id;
+  }
+  if (imp.mode === 'add')
+    for (const b of bins)
+      for (const r of b.rows) {
+        m.add(rowItem(r, b.id), r.qty);
+        plus += r.qty;
+      }
   else {
-    const want = new Map; for (const b of bins) for (const r of b.rows) { const n = rowItem(r, b.id), k = b.id + '|' + same(n), o = want.get(k); o ? o.qty += r.qty : want.set(k, n); }
-    const touched = new Set(bins.map(b => b.id)), put = [], del = [];
-    for (const i of S.items.values()) if (imp.mode === 'all' || touched.has(i.loc)) { const k = i.loc + '|' + same(i), w = want.get(k); if (w) { want.delete(k); plus += Math.max(0, w.qty - i.qty); minus += Math.max(0, i.qty - w.qty); if (w.qty !== i.qty || w.price !== i.price) put.push({ ...i, qty: w.qty, price: w.price }); } else { del.push(i.id); minus += i.qty; } }
-    for (const w of want.values()) { put.push(w); plus += w.qty; }
+    const want = new Map();
+    for (const b of bins)
+      for (const r of b.rows) {
+        const n = rowItem(r, b.id),
+          k = b.id + '|' + same(n),
+          o = want.get(k);
+        o ? (o.qty += r.qty) : want.set(k, n);
+      }
+    const touched = new Set(bins.map(b => b.id)),
+      put = [],
+      del = [];
+    for (const i of S.items.values())
+      if (imp.mode === 'all' || touched.has(i.loc)) {
+        const k = i.loc + '|' + same(i),
+          w = want.get(k);
+        if (w) {
+          want.delete(k);
+          plus += Math.max(0, w.qty - i.qty);
+          minus += Math.max(0, i.qty - w.qty);
+          if (w.qty !== i.qty || w.price !== i.price) put.push({ ...i, qty: w.qty, price: w.price });
+        } else {
+          del.push(i.id);
+          minus += i.qty;
+        }
+      }
+    for (const w of want.values()) {
+      put.push(w);
+      plus += w.qty;
+    }
     return { patch: { locations: { put: add }, items: { put, del } }, plus, minus };
   }
   return { patch: { locations: { put: add }, ...m.patch }, plus, minus };
 }
-const rowItem = ({ bin, btype, ...r }, loc) => ({ id: uid(), mbid: null, sid: '', cur: 'EUR', added: new Date().toISOString(), ...r, loc });
+const rowItem = ({ bin, btype, ...r }, loc) => ({
+  id: uid(),
+  mbid: null,
+  sid: '',
+  cur: 'EUR',
+  added: new Date().toISOString(),
+  ...r,
+  loc,
+});
 function importHtml() {
-  const p = importPlan(), now = sum(items(), i => i.qty);
-  const modes = [['add', 'Ajouter', 'les cartes du fichier s’additionnent à celles déjà là. Pour un nouveau lot scanné.'], ['sync', 'Mettre à jour les emplacements du fichier', 'leur contenu devient exactement celui du fichier, les autres ne bougent pas. Pour réimporter un export plus récent.'], ['all', 'Tout remplacer', 'la collection entière devient ce fichier. Tes decks sont gardés.']];
-  return `<h2>Importer ${pl(sum(imp.bins, b => sum(b.rows, r => r.qty)), 'carte')}</h2><p class="sub">${esc(imp.names.join(', '))}${imp.bad ? ` · ${pl(imp.bad, 'ligne illisible ignorée', 'lignes illisibles ignorées')}` : ''}</p>
+  const p = importPlan(),
+    now = sum(items(), i => i.qty);
+  const modes = [
+    ['add', 'Ajouter', 'les cartes du fichier s’additionnent à celles déjà là. Pour un nouveau lot scanné.'],
+    [
+      'sync',
+      'Mettre à jour les emplacements du fichier',
+      'leur contenu devient exactement celui du fichier, les autres ne bougent pas. Pour réimporter un export plus récent.',
+    ],
+    ['all', 'Tout remplacer', 'la collection entière devient ce fichier. Tes decks sont gardés.'],
+  ];
+  return `<h2>Importer ${pl(
+    sum(imp.bins, b => sum(b.rows, r => r.qty)),
+    'carte',
+  )}</h2><p class="sub">${esc(imp.names.join(', '))}${imp.bad ? ` · ${pl(imp.bad, 'ligne illisible ignorée', 'lignes illisibles ignorées')}` : ''}</p>
   <fieldset><legend>Que faire de ces cartes</legend>${now ? modes.map(([k, a, b]) => `<label class="opt"><input type="radio" name="mode" value="${k}" data-act="imp-mode"${imp.mode === k ? ' checked' : ''}><span><b>${a}</b> : ${b}</span></label>`).join('') : '<p>Chaque classeur du fichier devient un emplacement.</p>'}</fieldset>
   <div class="scroll"><table class="bins"><thead><tr><th></th><th>Dans le fichier</th><th class="nr">Cartes</th><th>Ranger dans</th></tr></thead><tbody>${imp.bins.map((b, n) => `<tr><td class="cc"><input type="checkbox" data-act="imp-on" data-n="${n}"${b.on ? ' checked' : ''} aria-label="Importer ${esc(b.src)}"></td><td>${esc(b.src)}</td><td class="nr">${N(sum(b.rows, r => r.qty))}</td><td><select data-imp="${n}" aria-label="Destination de ${esc(b.src)}">${locOpts(b.to, [['+', 'Nouvel emplacement']])}</select></td></tr>`).join('')}</tbody></table></div>
   <p class="sumup"><b>${N(now)} → ${N(now + p.plus - p.minus)} cartes</b> (${N(p.plus)} en plus, ${N(p.minus)} en moins)</p>
   <div class="row end"><button data-act="close">Annuler</button><button class="hot" data-act="imp-go"${p.plus + p.minus ? '' : ' disabled'}>Importer</button></div>`;
 }
 
-/* ---------- Page Emplacements ---------- */
+/* ---------- Locations page ---------- */
 function pageLocs() {
   const by = groupBy(items(), i => i.loc);
-  $('#main').innerHTML = `<section class="head"><h1>Emplacements</h1><p>${pl(S.locations.size, 'endroit')} où tes cartes sont rangées</p><div class="row"><button data-act="new-loc">Nouvel emplacement</button></div></section>
-  <div class="boxes">${locs().map(l => {
-    const it = by.get(l.id) || [], top = [...it].sort((a, b) => price(b) - price(a)).filter(i => mainType(i) !== 'Token').slice(0, 4), d = [...S.decks.values()].filter(x => x.loc === l.id);
-    return `<article class="box"><a href="#emplacement-${esc(l.id)}" class="peek" tabindex="-1" aria-hidden="true">${top.map(i => `<span class="face">${pic(i)}</span>`).join('')}</a><div class="front"><h2><a href="#emplacement-${esc(l.id)}">${esc(l.name)}</a></h2><p>${pl(sum(it, i => i.qty), 'carte')}, ${E(sum(it, i => i.qty * price(i)))}</p>${d.length ? `<p>Deck : ${d.map(x => esc(x.name)).join(', ')}</p>` : ''}${l.note ? `<p class="note">${esc(l.note)}</p>` : ''}<div class="row"><a class="btn" href="#emplacement-${esc(l.id)}">Voir les cartes</a><button data-act="edit-loc" data-id="${esc(l.id)}">Gérer</button></div></div></article>`;
-  }).join('') || '<p class="none">Aucun emplacement. Ils se créent tout seuls à l’import, ou à la main ci-dessus.</p>'}</div>`;
+  $('#main').innerHTML =
+    `<section class="head"><h1>Emplacements</h1><p>${pl(S.locations.size, 'endroit')} où tes cartes sont rangées</p><div class="row"><button data-act="new-loc">Nouvel emplacement</button></div></section>
+  <div class="boxes">${
+    locs()
+      .map(l => {
+        const it = by.get(l.id) || [],
+          top = [...it]
+            .sort((a, b) => price(b) - price(a))
+            .filter(i => mainType(i) !== 'Token')
+            .slice(0, 4),
+          d = [...S.decks.values()].filter(x => x.loc === l.id);
+        return `<article class="box"><a href="#location-${esc(l.id)}" class="peek" tabindex="-1" aria-hidden="true">${top.map(i => `<span class="face">${pic(i)}</span>`).join('')}</a><div class="front"><h2><a href="#location-${esc(l.id)}">${esc(l.name)}</a></h2><p>${pl(
+          sum(it, i => i.qty),
+          'carte',
+        )}, ${E(sum(it, i => i.qty * price(i)))}</p>${d.length ? `<p>Deck : ${d.map(x => esc(x.name)).join(', ')}</p>` : ''}${l.note ? `<p class="note">${esc(l.note)}</p>` : ''}<div class="row"><a class="btn" href="#location-${esc(l.id)}">Voir les cartes</a><button data-act="edit-loc" data-id="${esc(l.id)}">Gérer</button></div></div></article>`;
+      })
+      .join('') || '<p class="none">Aucun emplacement. Ils se créent tout seuls à l’import, ou à la main ci-dessus.</p>'
+  }</div>`;
 }
 async function editLoc(id) {
-  const l = S.locations.get(id), it = items().filter(i => i.loc === id), n = sum(it, i => i.qty), others = locs().filter(x => x.id !== id);
-  const r = await ask('Gérer l’emplacement', `<label>Nom<input name="name" required maxlength="80" value="${esc(l.name)}"></label><label>Note (étagère, couleur de la boîte…)<input name="note" maxlength="200" value="${esc(l.note)}"></label>
-  <label>Et aussi<select name="do">${opt([['', 'Garder l’emplacement'], ...(n && others.length ? others.map(o => ['m' + o.id, `Verser ses ${N(n)} cartes dans « ${o.name} » et le supprimer`]) : []), ['del', n ? `Supprimer l’emplacement et ses ${N(n)} cartes` : 'Supprimer l’emplacement']], '')}</select></label>`, 'Enregistrer');
+  const l = S.locations.get(id),
+    it = items().filter(i => i.loc === id),
+    n = sum(it, i => i.qty),
+    others = locs().filter(x => x.id !== id);
+  const r = await ask(
+    'Gérer l’emplacement',
+    `<label>Nom<input name="name" required maxlength="80" value="${esc(l.name)}"></label><label>Note (étagère, couleur de la boîte…)<input name="note" maxlength="200" value="${esc(l.note)}"></label>
+  <label>Et aussi<select name="do">${opt([['', 'Garder l’emplacement'], ...(n && others.length ? others.map(o => ['m' + o.id, `Verser ses ${N(n)} cartes dans « ${o.name} » et le supprimer`]) : []), ['del', n ? `Supprimer l’emplacement et ses ${N(n)} cartes` : 'Supprimer l’emplacement']], '')}</select></label>`,
+    'Enregistrer',
+  );
   if (!r) return;
-  if (!r.do) return apply({ locations: { put: [{ ...l, name: r.name.trim() || l.name, note: r.note.trim() || null }] } }, 'Emplacement enregistré');
-  const m = merger(), decks = { put: [...S.decks.values()].filter(d => d.loc === id).map(d => ({ ...d, loc: null })) };
-  it.forEach(i => { m.take(i.id, i.qty); if (r.do !== 'del') m.add({ ...i, loc: r.do.slice(1) }, i.qty); });
-  if (F.loc === id) F.loc = ''; if (location.hash === '#emplacement-' + id) history.replaceState(null, '', '#emplacements');
-  page = route().page; apply({ ...m.patch, locations: { del: [id] }, decks }, `« ${l.name} » supprimé`);
+  if (!r.do)
+    return apply(
+      { locations: { put: [{ ...l, name: r.name.trim() || l.name, note: r.note.trim() || null }] } },
+      'Emplacement enregistré',
+    );
+  const m = merger(),
+    decks = { put: [...S.decks.values()].filter(d => d.loc === id).map(d => ({ ...d, loc: null })) };
+  it.forEach(i => {
+    m.take(i.id, i.qty);
+    if (r.do !== 'del') m.add({ ...i, loc: r.do.slice(1) }, i.qty);
+  });
+  if (F.loc === id) F.loc = '';
+  if (location.hash === '#location-' + id) history.replaceState(null, '', '#locations');
+  page = route().page;
+  apply({ ...m.patch, locations: { del: [id] }, decks }, `« ${l.name} » supprimé`);
 }
 
 /* ---------- Decks ---------- */
-const mkDeck = (name, format = 'commander', cs = [], loc = null) => ({ id: uid(), name, format, loc, note: null, cards: cs, created: new Date().toISOString() });
-const infoK = k => { const o = ownedK(k)[0]; return (o && !card(o).nf && card(o).n ? card(o) : null) ?? byKey.get(k) ?? null; };
-let kIdx = null; const ownedK = k => (kIdx ??= groupBy(items().filter(i => !isToken(i)), keyOf)).get(k) || [];
-const nameK = c => { const o = ownedK(c.k)[0]; return o ? title(o) : infoK(c.k)?.tr?.fr?.n || c.n; };
-/* Pour chaque carte du deck : déjà dedans, à sortir d'une boîte, prise par un autre deck, ou manquante. */
+const mkDeck = (name, format = 'commander', cs = [], loc = null) => ({
+  id: uid(),
+  name,
+  format,
+  loc,
+  note: null,
+  cards: cs,
+  created: new Date().toISOString(),
+});
+const infoK = k => {
+  const o = ownedK(k)[0];
+  return (o && !card(o).nf && card(o).n ? card(o) : null) ?? byKey.get(k) ?? null;
+};
+let kIdx = null;
+const ownedK = k =>
+  (kIdx ??= groupBy(
+    items().filter(i => !isToken(i)),
+    keyOf,
+  )).get(k) || [];
+const nameK = c => {
+  const o = ownedK(c.k)[0];
+  return o ? title(o) : infoK(c.k)?.tr?.fr?.n || c.n;
+};
+/* For each card of the deck: already in it, to pick from a box, used by another deck, or missing. */
 function allocate(d) {
-  const busy = new Map([...S.decks.values()].filter(x => x.id !== d.id && x.loc && x.loc !== d.loc).map(x => [x.loc, x])), out = new Map;
-  const need = new Map; for (const c of d.cards) if (c.z !== 'maybe') need.set(c.k, (need.get(c.k) || 0) + c.q);
+  const busy = new Map(
+      [...S.decks.values()].filter(x => x.id !== d.id && x.loc && x.loc !== d.loc).map(x => [x.loc, x]),
+    ),
+    out = new Map();
+  const need = new Map();
+  for (const c of d.cards) if (c.z !== 'maybe') need.set(c.k, (need.get(c.k) || 0) + c.q);
   for (const [k, n] of need) {
-    const own = ownedK(k), a = { n, inn: 0, here: [], pick: [], busy: [], miss: 0 }; let left = n;
-    const take = (f, g) => own.filter(f).sort((x, y) => price(x) - price(y)).forEach(i => { const q = Math.min(left, i.qty); if (q) { left -= q; g(i, q); } });
-    take(i => d.loc && i.loc === d.loc, (i, q) => { a.inn += q; a.here.push([i, q]); });
-    take(i => i.loc !== d.loc && !busy.has(i.loc), (i, q) => a.pick.push([i, q]));
-    take(i => i.loc !== d.loc && busy.has(i.loc), (i, q) => a.busy.push([i, q]));
-    a.miss = left; out.set(k, a);
+    const own = ownedK(k),
+      a = { n, inn: 0, here: [], pick: [], busy: [], miss: 0 };
+    let left = n;
+    const take = (f, g) =>
+      own
+        .filter(f)
+        .sort((x, y) => price(x) - price(y))
+        .forEach(i => {
+          const q = Math.min(left, i.qty);
+          if (q) {
+            left -= q;
+            g(i, q);
+          }
+        });
+    take(
+      i => d.loc && i.loc === d.loc,
+      (i, q) => {
+        a.inn += q;
+        a.here.push([i, q]);
+      },
+    );
+    take(
+      i => i.loc !== d.loc && !busy.has(i.loc),
+      (i, q) => a.pick.push([i, q]),
+    );
+    take(
+      i => i.loc !== d.loc && busy.has(i.loc),
+      (i, q) => a.busy.push([i, q]),
+    );
+    a.miss = left;
+    out.set(k, a);
   }
   return out;
 }
-const played = d => d.cards.filter(c => c.z === 'cmd' || c.z === 'main'), deckSize = d => sum(played(d), c => c.q);
-const identity = d => { const s = new Set(d.cards.filter(c => c.z === 'cmd').flatMap(c => infoK(c.k)?.ci || [])); return [...'WUBRG'].filter(x => s.has(x)); };
+const played = d => d.cards.filter(c => c.z === 'cmd' || c.z === 'main'),
+  deckSize = d => sum(played(d), c => c.q);
+const identity = d => {
+  const s = new Set(d.cards.filter(c => c.z === 'cmd').flatMap(c => infoK(c.k)?.ci || []));
+  return [...'WUBRG'].filter(x => s.has(x));
+};
 const missCost = al => sum([...al], ([k, a]) => a.miss * (infoK(k)?.eur ?? 0));
 const some = l => l.slice(0, 8).map(nameK).join(', ') + (l.length > 8 ? ` et ${l.length - 8} de plus` : '');
 function warnings(d) {
-  const w = [], p = played(d), n = deckSize(d), cmd = d.cards.filter(c => c.z === 'cmd');
+  const w = [],
+    p = played(d),
+    n = deckSize(d),
+    cmd = d.cards.filter(c => c.z === 'cmd');
   if (d.format === 'commander') {
     if (!cmd.length) w.push('Aucun commandant désigné.');
-    if (n !== 100) w.push(n > 100 ? `${n - 100} de trop pour un deck de 100.` : `Il manque ${pl(100 - n, 'carte')} pour arriver à 100.`);
-    if (cmd.length) { const id = identity(d), off = p.filter(c => (infoK(c.k)?.ci || []).some(x => !id.includes(x))); if (off.length) w.push(`Hors de l’identité couleur : ${some(off)}.`); }
-    const dup = p.filter(c => c.q > 1 && !/Basic/.test(infoK(c.k)?.t || '') && !/any number of cards named|up to (seven|nine) cards named/i.test(infoK(c.k)?.x || '') && infoK(c.k)); if (dup.length) w.push(`En plusieurs exemplaires : ${some(dup)}.`);
-  } else if (d.format !== 'libre') {
+    if (n !== 100)
+      w.push(
+        n > 100 ? `${n - 100} de trop pour un deck de 100.` : `Il manque ${pl(100 - n, 'carte')} pour arriver à 100.`,
+      );
+    if (cmd.length) {
+      const id = identity(d),
+        off = p.filter(c => (infoK(c.k)?.ci || []).some(x => !id.includes(x)));
+      if (off.length) w.push(`Hors de l’identité couleur : ${some(off)}.`);
+    }
+    const dup = p.filter(
+      c =>
+        c.q > 1 &&
+        !/Basic/.test(infoK(c.k)?.t || '') &&
+        !/any number of cards named|up to (seven|nine) cards named/i.test(infoK(c.k)?.x || '') &&
+        infoK(c.k),
+    );
+    if (dup.length) w.push(`En plusieurs exemplaires : ${some(dup)}.`);
+  } else if (d.format !== 'casual') {
     if (n < 60) w.push(`Il manque ${pl(60 - n, 'carte')} pour arriver à 60.`);
-    const dup = p.filter(c => c.q > 4 && !/Basic/.test(infoK(c.k)?.t || '')); if (dup.length) w.push(`Plus de 4 exemplaires : ${some(dup)}.`);
+    const dup = p.filter(c => c.q > 4 && !/Basic/.test(infoK(c.k)?.t || ''));
+    if (dup.length) w.push(`Plus de 4 exemplaires : ${some(dup)}.`);
   }
-  if (d.format !== 'libre') { const bad = p.filter(c => { const i = infoK(c.k); return i?.leg && !i.leg.includes(d.format); }); if (bad.length) w.push(`Non autorisées en ${label(FORMATS, d.format)} : ${some(bad)}.`); }
+  if (d.format !== 'casual') {
+    const bad = p.filter(c => {
+      const i = infoK(c.k);
+      return i?.leg && !i.leg.includes(d.format);
+    });
+    if (bad.length) w.push(`Non autorisées en ${label(FORMATS, d.format)} : ${some(bad)}.`);
+  }
   return w;
 }
-const faceK = (c, eager) => { const o = ownedK(c.k)[0]; if (o) return pic(o, eager); const i = infoK(c.k); return `<span class="ph" data-c="${bucketC(i)}"><b>${esc(nameK(c))}</b></span>${i?.img ? `<img src="${esc(i.img)}" alt="" loading="lazy">` : ''}`; };
+const faceK = (c, eager) => {
+  const o = ownedK(c.k)[0];
+  if (o) return pic(o, eager);
+  const i = infoK(c.k);
+  return `<span class="ph" data-c="${bucketC(i)}"><b>${esc(nameK(c))}</b></span>${i?.img ? `<img src="${esc(i.img)}" alt="" loading="lazy">` : ''}`;
+};
 function pageDecks() {
-  $('#main').innerHTML = `<section class="head"><h1>Decks</h1><p>${pl(S.decks.size, 'deck')}</p><div class="row"><button class="hot" data-act="new-deck">Nouveau deck</button></div></section>
-  ${S.decks.size ? `<div class="decks">${[...S.decks.values()].sort((a, b) => cmp(a.name, b.name)).map(d => {
-    const al = [...allocate(d).values()], miss = sum(al, a => a.miss), pick = sum(al, a => sum(a.pick, x => x[1])), cov = d.cards.find(c => c.z === 'cmd') || d.cards.find(c => typeOfCard(infoK(c.k)) !== 'Land') || d.cards[0];
-    return `<a class="deck" href="#deck-${esc(d.id)}"><span class="face">${cov ? faceK(cov) : '<span class="ph"></span>'}</span><span><b>${esc(d.name)}</b><span>${label(FORMATS, d.format)}, ${pl(deckSize(d), 'carte')}</span><span class="ids">${identity(d).map(x => `<i class="dot" data-c="${x}"></i>`).join('')}</span><span>${miss ? pl(miss, 'manquante') : 'Toutes possédées'}${pick ? `, ${N(pick)} à sortir` : ''}</span></span></a>`;
-  }).join('')}</div>` : `<p class="none">Aucun deck pour l’instant. Pars d’un emplacement, colle une liste Moxfield, ou commence une page blanche.</p>`}`;
+  $('#main').innerHTML =
+    `<section class="head"><h1>Decks</h1><p>${pl(S.decks.size, 'deck')}</p><div class="row"><button class="hot" data-act="new-deck">Nouveau deck</button></div></section>
+  ${
+    S.decks.size
+      ? `<div class="decks">${[...S.decks.values()]
+          .sort((a, b) => cmp(a.name, b.name))
+          .map(d => {
+            const al = [...allocate(d).values()],
+              miss = sum(al, a => a.miss),
+              pick = sum(al, a => sum(a.pick, x => x[1])),
+              cov =
+                d.cards.find(c => c.z === 'cmd') || d.cards.find(c => typeOfCard(infoK(c.k)) !== 'Land') || d.cards[0];
+            return `<a class="deck" href="#deck-${esc(d.id)}"><span class="face">${cov ? faceK(cov) : '<span class="ph"></span>'}</span><span><b>${esc(d.name)}</b><span>${label(FORMATS, d.format)}, ${pl(deckSize(d), 'carte')}</span><span class="ids">${identity(
+              d,
+            )
+              .map(x => `<i class="dot" data-c="${x}"></i>`)
+              .join(
+                '',
+              )}</span><span>${miss ? pl(miss, 'manquante') : 'Toutes possédées'}${pick ? `, ${N(pick)} à sortir` : ''}</span></span></a>`;
+          })
+          .join('')}</div>`
+      : `<p class="none">Aucun deck pour l’instant. Pars d’un emplacement, colle une liste Moxfield, ou commence une page blanche.</p>`
+  }`;
 }
 async function newDeck(fromLoc = '') {
   const l = S.locations.get(fromLoc);
-  const r = await ask('Nouveau deck', `<label>Nom<input name="name" required maxlength="80" value="${esc(l?.name || '')}"></label><label>Format<select name="format">${opt(FORMATS, 'commander')}</select></label>
-  <label>Rangé dans<select name="loc">${locOpts(fromLoc, [['', 'Pas encore rangé'], ['+', 'Nouvel emplacement au nom du deck']])}</select></label>
+  const r = await ask(
+    'Nouveau deck',
+    `<label>Nom<input name="name" required maxlength="80" value="${esc(l?.name || '')}"></label><label>Format<select name="format">${opt(FORMATS, 'commander')}</select></label>
+  <label>Rangé dans<select name="loc">${locOpts(fromLoc, [
+    ['', 'Pas encore rangé'],
+    ['+', 'Nouvel emplacement au nom du deck'],
+  ])}</select></label>
   <label class="chk"><input type="checkbox" name="fill"${l ? ' checked' : ''}> Remplir avec les cartes de cet emplacement (sans les jetons)</label>
-  <label>Ou colle une liste (Moxfield, Arena, MTGO)<textarea name="list" rows="6" placeholder="1 Sol Ring&#10;1 Command Tower"></textarea></label>`, 'Créer'); if (!r) return;
-  const d = mkDeck(r.name.trim() || 'Deck sans nom', r.format), P = { decks: { put: [d] } };
-  if (r.loc === '+') { const n = newLoc(d.name); P.locations = { put: [n] }; d.loc = n.id; } else d.loc = r.loc || null;
-  if (r.fill && d.loc && r.loc !== '+') d.cards = [...groupBy(items().filter(i => i.loc === d.loc && !isToken(i)), keyOf)].map(([k, g]) => ({ k, n: g[0].name, q: sum(g, i => i.qty), z: 'main' }));
-  let lost = []; if (r.list.trim()) lost = await mergeList(d, r.list);
-  apply(P, lost.length ? `Deck créé. Introuvables : ${lost.join(', ')}` : 'Deck créé'); location.hash = '#deck-' + d.id;
+  <label>Ou colle une liste (Moxfield, Arena, MTGO)<textarea name="list" rows="6" placeholder="1 Sol Ring&#10;1 Command Tower"></textarea></label>`,
+    'Créer',
+  );
+  if (!r) return;
+  const d = mkDeck(r.name.trim() || 'Deck sans nom', r.format),
+    P = { decks: { put: [d] } };
+  if (r.loc === '+') {
+    const n = newLoc(d.name);
+    P.locations = { put: [n] };
+    d.loc = n.id;
+  } else d.loc = r.loc || null;
+  if (r.fill && d.loc && r.loc !== '+')
+    d.cards = [
+      ...groupBy(
+        items().filter(i => i.loc === d.loc && !isToken(i)),
+        keyOf,
+      ),
+    ].map(([k, g]) => ({ k, n: g[0].name, q: sum(g, i => i.qty), z: 'main' }));
+  let lost = [];
+  if (r.list.trim()) lost = await mergeList(d, r.list);
+  apply(P, lost.length ? `Deck créé. Introuvables : ${lost.join(', ')}` : 'Deck créé');
+  location.hash = '#deck-' + d.id;
 }
-/* Lit une liste de deck et l'ajoute au deck ; renvoie les noms non reconnus. */
+/* Parses a decklist and merges it into the deck; returns the names that were not recognised. */
 async function mergeList(d, text) {
-  let z = 'main'; const want = [];
+  let z = 'main';
+  const want = [];
   for (let s of text.split(/\r?\n/)) {
-    s = s.trim(); if (!s) { continue; } const h = norm(s).replace(/[:\s]+$/, '').replace(/\s*\(\d+\)$/, '');
-    if (/^(commander|commandant|commanders|companion)$/.test(h)) { z = 'cmd'; continue; } if (/^(deck|main|mainboard|main deck)$/.test(h)) { z = 'main'; continue; } if (/^(sideboard|side|reserve)$/.test(h)) { z = 'side'; continue; } if (/^(maybeboard|maybe|considering|a l'essai)$/.test(h)) { z = 'maybe'; continue; }
-    let zz = z; if (/^SB:/i.test(s)) { zz = 'side'; s = s.slice(3).trim(); }
-    const m = /^(?:(\d+)\s*x?\s+)?(.+?)(?:\s+[([][A-Za-z0-9_]{2,6}[)\]](?:\s+[\w★†-]+)?)?(?:\s+\*[A-Z]+\*)*(?:\s+[#^].*)?$/.exec(s); if (m && (m[1] || want.length || !/^(about|name)\b/i.test(s))) want.push({ q: +(m[1] || 1), n: m[2].trim(), z: zz });
+    s = s.trim();
+    if (!s) {
+      continue;
+    }
+    const h = norm(s)
+      .replace(/[:\s]+$/, '')
+      .replace(/\s*\(\d+\)$/, '');
+    if (/^(commander|commandant|commanders|companion)$/.test(h)) {
+      z = 'cmd';
+      continue;
+    }
+    if (/^(deck|main|mainboard|main deck)$/.test(h)) {
+      z = 'main';
+      continue;
+    }
+    if (/^(sideboard|side|reserve)$/.test(h)) {
+      z = 'side';
+      continue;
+    }
+    if (/^(maybeboard|maybe|considering|a l'essai)$/.test(h)) {
+      z = 'maybe';
+      continue;
+    }
+    let zz = z;
+    if (/^SB:/i.test(s)) {
+      zz = 'side';
+      s = s.slice(3).trim();
+    }
+    const m =
+      /^(?:(\d+)\s*x?\s+)?(.+?)(?:\s+[([][A-Za-z0-9_]{2,6}[)\]](?:\s+[\w★†-]+)?)?(?:\s+\*[A-Z]+\*)*(?:\s+[#^].*)?$/.exec(
+        s,
+      );
+    if (m && (m[1] || want.length || !/^(about|name)\b/i.test(s)))
+      want.push({ q: +(m[1] || 1), n: m[2].trim(), z: zz });
   }
-  const local = new Map; for (const i of items()) if (!isToken(i)) { local.set(keyOf(i), i.name); const t = tr(i)?.n; if (t) local.set(frontKey(t), i.name); } for (const [k, c] of byKey) if (!local.has(k)) local.set(k, c.n);
-  const unknown = [...new Set(want.filter(w => !local.has(frontKey(w.n))).map(w => w.n))], lost = [];
+  const local = new Map();
+  for (const i of items())
+    if (!isToken(i)) {
+      local.set(keyOf(i), i.name);
+      const t = tr(i)?.n;
+      if (t) local.set(frontKey(t), i.name);
+    }
+  for (const [k, c] of byKey) if (!local.has(k)) local.set(k, c.n);
+  const unknown = [...new Set(want.filter(w => !local.has(frontKey(w.n))).map(w => w.n))],
+    lost = [];
   try {
     for (let k = 0; k < unknown.length; k += 75) {
-      const part = unknown.slice(k, k + 75), r = await sf('/cards/collection', { identifiers: part.map(n => ({ name: n.split(' // ')[0] })) }), got = (r?.data || []).map(compact); await store(got);
+      const part = unknown.slice(k, k + 75),
+        r = await sf('/cards/collection', { identifiers: part.map(n => ({ name: n.split(' // ')[0] })) }),
+        got = (r?.data || []).map(compact);
+      await store(got);
       got.forEach(c => local.set(frontKey(c.n), c.n));
     }
-  } catch { }
-  for (const w of want) { const n = local.get(frontKey(w.n)); if (!n) { if (!lost.includes(w.n)) lost.push(w.n); continue; } const k = frontKey(n), o = d.cards.find(c => c.k === k && c.z === w.z); o ? o.q += w.q : d.cards.push({ k, n, q: w.q, z: w.z }); }
+  } catch {}
+  for (const w of want) {
+    const n = local.get(frontKey(w.n));
+    if (!n) {
+      if (!lost.includes(w.n)) lost.push(w.n);
+      continue;
+    }
+    const k = frontKey(n),
+      o = d.cards.find(c => c.k === k && c.z === w.z);
+    o ? (o.q += w.q) : d.cards.push({ k, n, q: w.q, z: w.z });
+  }
   return lost;
 }
-const deckText = d => ZONES.map(([z, l]) => { const c = d.cards.filter(x => x.z === z); return c.length ? `${{ cmd: 'Commander', main: 'Deck', side: 'Sideboard', maybe: 'Maybeboard' }[z]}\n${c.sort((a, b) => cmp(a.n, b.n)).map(x => `${x.q} ${x.n}`).join('\n')}` : ''; }).filter(Boolean).join('\n\n');
-/* Vues d'un deck : mêmes cartes, plusieurs présentations. */
-let deckTab = 'deck', ticks = {}, B = null;
+const deckText = d =>
+  ZONES.map(([z, l]) => {
+    const c = d.cards.filter(x => x.z === z);
+    return c.length
+      ? `${{ cmd: 'Commander', main: 'Deck', side: 'Sideboard', maybe: 'Maybeboard' }[z]}\n${c
+          .sort((a, b) => cmp(a.n, b.n))
+          .map(x => `${x.q} ${x.n}`)
+          .join('\n')}`
+      : '';
+  })
+    .filter(Boolean)
+    .join('\n\n');
+/* Deck views: same cards, several layouts. */
+let deckTab = 'deck',
+  ticks = {},
+  B = null;
 const B0 = () => ({ q: '', col: [], type: '', loc: '', id: true, sort: 'name' });
-const DVIEWS = [['grid', 'Images'], ['piles', 'Piles'], ['list', 'Liste'], ['table', 'Tableau']];
-const DGROUPS = [['type', 'Par type'], ['cmc', 'Par coût de mana'], ['color', 'Par couleur'], ['rarity', 'Par rareté'], ['place', 'Par endroit'], ['none', 'Sans regroupement']];
-const DSORTS = [['cmc', 'Tri : coût de mana'], ['name', 'Tri : nom'], ['price', 'Tri : prix']];
-const SIZES = [['130', 'Petites images'], ['180', 'Images moyennes'], ['250', 'Grandes images']];
-pref.dview ??= 'grid'; pref.dgroup ??= 'type'; pref.dsort ??= 'cmc'; pref.dsize ??= '180';
+const DVIEWS = [
+  ['grid', 'Images'],
+  ['piles', 'Piles'],
+  ['list', 'Liste'],
+  ['table', 'Tableau'],
+];
+const DGROUPS = [
+  ['type', 'Par type'],
+  ['cmc', 'Par coût de mana'],
+  ['color', 'Par couleur'],
+  ['rarity', 'Par rareté'],
+  ['place', 'Par endroit'],
+  ['none', 'Sans regroupement'],
+];
+const DSORTS = [
+  ['cmc', 'Tri : coût de mana'],
+  ['name', 'Tri : nom'],
+  ['price', 'Tri : prix'],
+];
+const SIZES = [
+  ['130', 'Petites images'],
+  ['180', 'Images moyennes'],
+  ['250', 'Grandes images'],
+];
+pref.dview ??= 'grid';
+pref.dgroup ??= 'type';
+pref.dsort ??= 'cmc';
+pref.dsize ??= '180';
 const isPic = () => pref.dview === 'grid' || pref.dview === 'piles';
-try { ticks = JSON.parse(localStorage.getItem('ticks')) || {}; } catch { }
-const saveTicks = () => { try { localStorage.setItem('ticks', JSON.stringify(ticks)); } catch { } };
+try {
+  ticks = JSON.parse(localStorage.getItem('ticks')) || {};
+} catch {}
+const saveTicks = () => {
+  try {
+    localStorage.setItem('ticks', JSON.stringify(ticks));
+  } catch {}
+};
 const cid = c => c.z + '|' + c.k;
-/* Exemplaire à montrer : celui du deck d'abord, sinon celui qu'on irait chercher, sinon n'importe lequel. */
-const rep = (al, c) => { const a = al.get(c.k); return a?.here[0]?.[0] ?? a?.pick[0]?.[0] ?? a?.busy[0]?.[0] ?? ownedK(c.k)[0] ?? null; };
+/* Copy to display: the one in the deck first, then the one to pick, then any other. */
+const rep = (al, c) => {
+  const a = al.get(c.k);
+  return a?.here[0]?.[0] ?? a?.pick[0]?.[0] ?? a?.busy[0]?.[0] ?? ownedK(c.k)[0] ?? null;
+};
 const busyDeck = i => [...S.decks.values()].find(y => y.loc === i.loc)?.name;
 function place(d, al, c) {
-  const a = al.get(c.k); if (c.z === 'maybe' || !a) { const o = ownedK(c.k)[0]; return o ? { t: locName(o.loc), s: '' } : { t: 'Pas possédée', s: 'miss' }; }
-  const o = []; if (a.here.length && (a.pick.length || a.busy.length || a.miss)) o.push(`${a.inn} dans le deck`);
-  if (a.pick.length) o.push([...new Set(a.pick.map(x => locName(x[0].loc)))].join(', ')); if (a.busy.length) o.push('Prise par ' + [...new Set(a.busy.map(x => busyDeck(x[0])))].join(', ')); if (a.miss) o.push(a.miss < a.n ? pl(a.miss, 'manquante') : 'Manquante');
+  const a = al.get(c.k);
+  if (c.z === 'maybe' || !a) {
+    const o = ownedK(c.k)[0];
+    return o ? { t: locName(o.loc), s: '' } : { t: 'Pas possédée', s: 'miss' };
+  }
+  const o = [];
+  if (a.here.length && (a.pick.length || a.busy.length || a.miss)) o.push(`${a.inn} dans le deck`);
+  if (a.pick.length) o.push([...new Set(a.pick.map(x => locName(x[0].loc)))].join(', '));
+  if (a.busy.length) o.push('Prise par ' + [...new Set(a.busy.map(x => busyDeck(x[0])))].join(', '));
+  if (a.miss) o.push(a.miss < a.n ? pl(a.miss, 'manquante') : 'Manquante');
   return { t: o.join(', ') || 'Dans le deck', s: a.miss ? 'miss' : a.busy.length ? 'busy' : '' };
 }
-const cprice = (al, c) => { const i = rep(al, c); return i ? price(i) : infoK(c.k)?.eur ?? 0; };
-const cface = (al, c) => { const i = rep(al, c); return i ? pic(i) : faceK(c); };
-const cimg = (al, c) => { const i = rep(al, c); return i ? image(i) : infoK(c.k)?.img || ''; };
-const ck = (id, n) => `<label class="ck"><input type="checkbox" data-act="pick"${sel.has(id) ? ' checked' : ''} aria-label="Sélectionner ${esc(n)}"></label>`;
+const cprice = (al, c) => {
+  const i = rep(al, c);
+  return i ? price(i) : (infoK(c.k)?.eur ?? 0);
+};
+const cface = (al, c) => {
+  const i = rep(al, c);
+  return i ? pic(i) : faceK(c);
+};
+const cimg = (al, c) => {
+  const i = rep(al, c);
+  return i ? image(i) : infoK(c.k)?.img || '';
+};
+const ck = (id, n) =>
+  `<label class="ck"><input type="checkbox" data-act="pick"${sel.has(id) ? ' checked' : ''} aria-label="Sélectionner ${esc(n)}"></label>`;
 
-const soloCmd = d => { const c = d.cards.filter(x => x.z === 'cmd'); return c.length === 1 ? c[0] : null; };
+const soloCmd = d => {
+  const c = d.cards.filter(x => x.z === 'cmd');
+  return c.length === 1 ? c[0] : null;
+};
 function deckSections(d, al) {
-  const s = (a, b) => (pref.dsort === 'price' ? cprice(al, b) - cprice(al, a) : pref.dsort === 'cmc' ? (infoK(a.k)?.cmc ?? 99) - (infoK(b.k)?.cmc ?? 99) : 0) || cmp(nameK(a), nameK(b));
+  const s = (a, b) =>
+    (pref.dsort === 'price'
+      ? cprice(al, b) - cprice(al, a)
+      : pref.dsort === 'cmc'
+        ? (infoK(a.k)?.cmc ?? 99) - (infoK(b.k)?.cmc ?? 99)
+        : 0) || cmp(nameK(a), nameK(b));
   const G = {
-    type: c => typeOfCard(infoK(c.k)), cmc: c => { const i = infoK(c.k); return !i?.t ? '' : typeOfCard(i) === 'Land' ? 'L' : String(Math.min(7, Math.floor(i.cmc))); }, color: c => bucketC(infoK(c.k)),
-    rarity: c => rep(al, c)?.rarity ?? infoK(c.k)?.r ?? '', place: c => place(d, al, c).t, none: () => 'x',
+    type: c => typeOfCard(infoK(c.k)),
+    cmc: c => {
+      const i = infoK(c.k);
+      return !i?.t ? '' : typeOfCard(i) === 'Land' ? 'L' : String(Math.min(7, Math.floor(i.cmc)));
+    },
+    color: c => bucketC(infoK(c.k)),
+    rarity: c => rep(al, c)?.rarity ?? infoK(c.k)?.r ?? '',
+    place: c => place(d, al, c).t,
+    none: () => 'x',
   }[pref.dgroup];
-  const zone = z => d.cards.filter(c => c.z === z), main = groupBy(zone('main'), G), T = {
-    type: [...['Creature', 'Planeswalker', 'Battle', 'Instant', 'Sorcery', 'Artifact', 'Enchantment', 'Land', ''].map(k => [k, TYPES_PL[k]])], cmc: [...'01234567'].map(k => [k, k === '7' ? 'Coût 7 et plus' : 'Coût ' + k]).concat([['L', 'Terrains'], ['', 'Coût inconnu']]),
-    color: [...COLORS.map(([k, n]) => [k, k === 'L' ? 'Terrains' : n]), ['', 'Couleur inconnue']], rarity: [...[...RAR].reverse(), ['', 'Rareté inconnue']], place: [...main.keys()].sort(cmp).map(k => [k, k]), none: [['x', 'Cartes']],
-  }[pref.dgroup];
-  return [['Commandant', zone('cmd')], ...T.map(([k, n]) => [n, main.get(k) || []]), ['Réserve', zone('side')], ['À l’essai', zone('maybe')]].filter(x => x[1].length).map(([t, cs]) => [t, cs.sort(s)]);
+  const zone = z => d.cards.filter(c => c.z === z),
+    main = groupBy(zone('main'), G),
+    T = {
+      type: [
+        ...['Creature', 'Planeswalker', 'Battle', 'Instant', 'Sorcery', 'Artifact', 'Enchantment', 'Land', ''].map(
+          k => [k, TYPES_PL[k]],
+        ),
+      ],
+      cmc: [...'01234567']
+        .map(k => [k, k === '7' ? 'Coût 7 et plus' : 'Coût ' + k])
+        .concat([
+          ['L', 'Terrains'],
+          ['', 'Coût inconnu'],
+        ]),
+      color: [...COLORS.map(([k, n]) => [k, k === 'L' ? 'Terrains' : n]), ['', 'Couleur inconnue']],
+      rarity: [...[...RAR].reverse(), ['', 'Rareté inconnue']],
+      place: [...main.keys()].sort(cmp).map(k => [k, k]),
+      none: [['x', 'Cartes']],
+    }[pref.dgroup];
+  return [
+    ['Commandant', zone('cmd')],
+    ...T.map(([k, n]) => [n, main.get(k) || []]),
+    ['Réserve', zone('side')],
+    ['À l’essai', zone('maybe')],
+  ]
+    .filter(x => x[1].length)
+    .map(([t, cs]) => [t, cs.sort(s)]);
 }
-const secHead = (t, cs) => `<h3>${esc(t)} <span>${N(sum(cs, c => c.q))}</span><button class="all" data-act="pick-sec">Sélectionner</button></h3>`;
+const secHead = (t, cs) =>
+  `<h3>${esc(t)} <span>${N(sum(cs, c => c.q))}</span><button class="all" data-act="pick-sec">Sélectionner</button></h3>`;
 function deckCards(d, al) {
-  const V = pref.dview, all = deckSections(d, al), secs = isPic() && soloCmd(d) ? all.filter(x => x[0] !== 'Commandant') : all;
+  const V = pref.dview,
+    all = deckSections(d, al),
+    secs = isPic() && soloCmd(d) ? all.filter(x => x[0] !== 'Commandant') : all;
   units = all.flatMap(([, cs]) => cs.map(c => ({ key: cid(c), ids: [cid(c)], q: c.q })));
-  const cls = c => (sel.has(cid(c)) ? ' on' : '') + (place(d, al, c).s === 'miss' ? ' miss' : ''), data = c => `data-g="${esc(cid(c))}" data-k="${esc(c.k)}" data-z="${c.z}"`;
-  const flag = p => p.s ? `<span class="flag ${p.s}">${esc(p.t)}</span>` : '';
-  if (V === 'grid') return secs.map(([t, cs]) => `<section class="sec wide">${secHead(t, cs)}<div class="grid dg">${cs.map(c => { const p = place(d, al, c); return `<article class="card${cls(c)}" ${data(c)}><button class="face" data-act="d-card" aria-label="${esc(nameK(c))}">${cface(al, c)}${flag(p)}</button>${ck(cid(c), nameK(c))}${c.q > 1 ? `<span class="q">×${c.q}</span>` : ''}<b class="nm">${esc(nameK(c))}</b><small>${esc(p.t)}</small></article>`; }).join('')}</div></section>`).join('');
-  if (V === 'piles') return `<div class="piles">${secs.map(([t, cs]) => `<section class="sec pile">${secHead(t, cs)}${cs.map(c => `<div class="pc${cls(c)}" ${data(c)}><button class="face" data-act="d-card" aria-label="${esc(nameK(c))}">${cface(al, c)}</button>${ck(cid(c), nameK(c))}${c.q > 1 ? `<span class="q">×${c.q}</span>` : ''}</div>`).join('')}</section>`).join('')}</div>`;
-  if (V === 'table') return `<div class="scroll"><table><thead><tr><th></th><th class="nr">Qté</th><th>Carte</th><th>Coût</th><th>Type</th><th>Édition</th><th>Où elle est</th><th class="nr">Prix</th></tr></thead>${secs.map(([t, cs]) => `<tbody class="sec"><tr class="sep"><td colspan="8">${secHead(t, cs)}</td></tr>${cs.map(c => { const i = rep(al, c), f = infoK(c.k), p = place(d, al, c); return `<tr class="${cls(c)}" ${data(c)} data-img="${esc(cimg(al, c))}"><td class="cc"><input type="checkbox" data-act="pick"${sel.has(cid(c)) ? ' checked' : ''} aria-label="Sélectionner ${esc(nameK(c))}"></td><td class="nr">${c.q}</td><td><button class="lnk" data-act="d-card">${esc(nameK(c))}</button>${nameK(c) !== c.n ? `<small>${esc(c.n)}</small>` : ''}</td><td class="nw">${pips(f?.mc)}</td><td>${esc((i && tr(i)?.t) || f?.t || '')}</td><td>${esc(i?.setn || '')}</td><td${p.s === 'miss' ? ' class="bad"' : ''}>${esc(p.t)}</td><td class="nr">${E(cprice(al, c))}</td></tr>`; }).join('')}</tbody>`).join('')}</table></div>`;
-  return `<div class="cols">${secs.map(([t, cs]) => `<section class="sec">${secHead(t, cs)}${cs.map(c => { const p = place(d, al, c); return `<div class="dl${cls(c)}" ${data(c)} data-img="${esc(cimg(al, c))}"><input type="checkbox" data-act="pick"${sel.has(cid(c)) ? ' checked' : ''} aria-label="Sélectionner ${esc(nameK(c))}"><div class="stp"><button data-act="d-dec" aria-label="Retirer un ${esc(nameK(c))}">−</button><b>${c.q}</b><button data-act="d-inc" aria-label="Ajouter un ${esc(nameK(c))}">+</button></div><button class="lnk" data-act="d-card">${esc(nameK(c))}</button><span class="mc">${pips(infoK(c.k)?.mc)}</span><small${p.s === 'miss' ? ' class="bad"' : ''}>${esc(p.t)}</small><select data-dz aria-label="Zone de ${esc(nameK(c))}">${opt(ZONES, c.z)}</select></div>`; }).join('')}</section>`).join('')}</div>`;
+  const cls = c => (sel.has(cid(c)) ? ' on' : '') + (place(d, al, c).s === 'miss' ? ' miss' : ''),
+    data = c => `data-g="${esc(cid(c))}" data-k="${esc(c.k)}" data-z="${c.z}"`;
+  const flag = p => (p.s ? `<span class="flag ${p.s}">${esc(p.t)}</span>` : '');
+  if (V === 'grid')
+    return secs
+      .map(
+        ([t, cs]) =>
+          `<section class="sec wide">${secHead(t, cs)}<div class="grid dg">${cs
+            .map(c => {
+              const p = place(d, al, c);
+              return `<article class="card${cls(c)}" ${data(c)}><button class="face" data-act="d-card" aria-label="${esc(nameK(c))}">${cface(al, c)}${flag(p)}</button>${ck(cid(c), nameK(c))}${c.q > 1 ? `<span class="q">×${c.q}</span>` : ''}<b class="nm">${esc(nameK(c))}</b><small>${esc(p.t)}</small></article>`;
+            })
+            .join('')}</div></section>`,
+      )
+      .join('');
+  if (V === 'piles')
+    return `<div class="piles">${secs.map(([t, cs]) => `<section class="sec pile">${secHead(t, cs)}${cs.map(c => `<div class="pc${cls(c)}" ${data(c)}><button class="face" data-act="d-card" aria-label="${esc(nameK(c))}">${cface(al, c)}</button>${ck(cid(c), nameK(c))}${c.q > 1 ? `<span class="q">×${c.q}</span>` : ''}</div>`).join('')}</section>`).join('')}</div>`;
+  if (V === 'table')
+    return `<div class="scroll"><table><thead><tr><th></th><th class="nr">Qté</th><th>Carte</th><th>Coût</th><th>Type</th><th>Édition</th><th>Où elle est</th><th class="nr">Prix</th></tr></thead>${secs
+      .map(
+        ([t, cs]) =>
+          `<tbody class="sec"><tr class="sep"><td colspan="8">${secHead(t, cs)}</td></tr>${cs
+            .map(c => {
+              const i = rep(al, c),
+                f = infoK(c.k),
+                p = place(d, al, c);
+              return `<tr class="${cls(c)}" ${data(c)} data-img="${esc(cimg(al, c))}"><td class="cc"><input type="checkbox" data-act="pick"${sel.has(cid(c)) ? ' checked' : ''} aria-label="Sélectionner ${esc(nameK(c))}"></td><td class="nr">${c.q}</td><td><button class="lnk" data-act="d-card">${esc(nameK(c))}</button>${nameK(c) !== c.n ? `<small>${esc(c.n)}</small>` : ''}</td><td class="nw">${pips(f?.mc)}</td><td>${esc((i && tr(i)?.t) || f?.t || '')}</td><td>${esc(i?.setn || '')}</td><td${p.s === 'miss' ? ' class="bad"' : ''}>${esc(p.t)}</td><td class="nr">${E(cprice(al, c))}</td></tr>`;
+            })
+            .join('')}</tbody>`,
+      )
+      .join('')}</table></div>`;
+  return `<div class="cols">${secs
+    .map(
+      ([t, cs]) =>
+        `<section class="sec">${secHead(t, cs)}${cs
+          .map(c => {
+            const p = place(d, al, c);
+            return `<div class="dl${cls(c)}" ${data(c)} data-img="${esc(cimg(al, c))}"><input type="checkbox" data-act="pick"${sel.has(cid(c)) ? ' checked' : ''} aria-label="Sélectionner ${esc(nameK(c))}"><div class="stp"><button data-act="d-dec" aria-label="Retirer un ${esc(nameK(c))}">−</button><b>${c.q}</b><button data-act="d-inc" aria-label="Ajouter un ${esc(nameK(c))}">+</button></div><button class="lnk" data-act="d-card">${esc(nameK(c))}</button><span class="mc">${pips(infoK(c.k)?.mc)}</span><small${p.s === 'miss' ? ' class="bad"' : ''}>${esc(p.t)}</small><select data-dz aria-label="Zone de ${esc(nameK(c))}">${opt(ZONES, c.z)}</select></div>`;
+          })
+          .join('')}</section>`,
+    )
+    .join('')}</div>`;
 }
 
-/* Construire : on coche dans sa collection, la liste du deck suit. */
-const inDeck = (d, k) => sum(d.cards.filter(c => c.k === k && c.z !== 'maybe'), c => c.q);
-function buildCtl(d, g) { const n = inDeck(d, g.key), have = g.qty; return `<div class="ctl">${n ? `<div class="stp"><button data-act="b-dec" aria-label="Un de moins">−</button><b>${n}</b><button data-act="b-inc" aria-label="Un de plus">+</button></div>` : ''}<small class="${n > have ? 'bad' : ''}">${n ? `${N(have)} en stock` : `${esc(where(g))}${have > 1 ? `, ×${N(have)}` : ''}`}</small></div>`; }
+/* Build tab: tick cards from the collection and the decklist follows. */
+const inDeck = (d, k) =>
+  sum(
+    d.cards.filter(c => c.k === k && c.z !== 'maybe'),
+    c => c.q,
+  );
+function buildCtl(d, g) {
+  const n = inDeck(d, g.key),
+    have = g.qty;
+  return `<div class="ctl">${n ? `<div class="stp"><button data-act="b-dec" aria-label="Un de moins">−</button><b>${n}</b><button data-act="b-inc" aria-label="Un de plus">+</button></div>` : ''}<small class="${n > have ? 'bad' : ''}">${n ? `${N(have)} en stock` : `${esc(where(g))}${have > 1 ? `, ×${N(have)}` : ''}`}</small></div>`;
+}
 function buildTile(g) {
-  const d = S.decks.get(deckId), n = inDeck(d, g.key), i = g.rep;
-  if (!isPic()) return `<div class="bl card${n ? ' on' : ''}" data-b="${esc(g.key)}" data-img="${esc(image(i))}"><input type="checkbox" data-act="b-tog"${n ? ' checked' : ''} aria-label="Mettre ${esc(title(i))} dans le deck"><button class="lnk" data-act="b-see">${esc(title(i))}</button><span class="mc">${pips(card(i).mc)}</span>${buildCtl(d, g)}</div>`;
+  const d = S.decks.get(deckId),
+    n = inDeck(d, g.key),
+    i = g.rep;
+  if (!isPic())
+    return `<div class="bl card${n ? ' on' : ''}" data-b="${esc(g.key)}" data-img="${esc(image(i))}"><input type="checkbox" data-act="b-tog"${n ? ' checked' : ''} aria-label="Mettre ${esc(title(i))} dans le deck"><button class="lnk" data-act="b-see">${esc(title(i))}</button><span class="mc">${pips(card(i).mc)}</span>${buildCtl(d, g)}</div>`;
   return `<article class="card${n ? ' on' : ''}" data-b="${esc(g.key)}"><button class="face" data-act="b-tog" aria-label="Mettre ${esc(title(i))} dans le deck">${pic(i)}</button><label class="ck"><input type="checkbox" data-act="b-tog"${n ? ' checked' : ''} aria-label="Mettre ${esc(title(i))} dans le deck"></label><button class="lnk nm" data-act="b-see">${esc(title(i))}</button>${buildCtl(d, g)}</article>`;
 }
 let bGroups = [];
 function buildList(d) {
-  const w = norm(B.q).split(/\s+/).filter(Boolean), id = identity(d), lim = B.id && d.cards.some(c => c.z === 'cmd');
-  let g = [...groupBy(items().filter(i => !isToken(i) && (!B.loc || i.loc === B.loc)), keyOf)].map(([key, it]) => ({ key, items: it, qty: sum(it, i => i.qty), rep: it[0] }));
-  g = g.filter(x => { const i = x.rep, c = card(i); if (B.type && mainType(i) !== B.type) return false; if (B.col.length && !B.col.includes(bucket(i))) return false; if (lim && (c.ci || []).some(y => !id.includes(y))) return false; if (w.length) { const h = norm([i.name, title(i), tr(i)?.t, c.t, tr(i)?.x, c.x].join(' ')); return w.every(y => h.includes(y)); } return true; });
-  const s = { name: () => 0, cmc: (a, b) => (card(a.rep).cmc ?? 99) - (card(b.rep).cmc ?? 99), price: (a, b) => price(b.rep) - price(a.rep), rank: (a, b) => (card(a.rep).rk ?? 1e9) - (card(b.rep).rk ?? 1e9) }[B.sort];
-  const hit = x => w.length && !w.every(y => norm(x.rep.name + ' ' + title(x.rep)).includes(y)) ? 1 : 0;
-  return bGroups = g.sort((a, b) => hit(a) - hit(b) || s(a, b) || cmp(title(a.rep), title(b.rep)));
+  const w = norm(B.q).split(/\s+/).filter(Boolean),
+    id = identity(d),
+    lim = B.id && d.cards.some(c => c.z === 'cmd');
+  let g = [
+    ...groupBy(
+      items().filter(i => !isToken(i) && (!B.loc || i.loc === B.loc)),
+      keyOf,
+    ),
+  ].map(([key, it]) => ({ key, items: it, qty: sum(it, i => i.qty), rep: it[0] }));
+  g = g.filter(x => {
+    const i = x.rep,
+      c = card(i);
+    if (B.type && mainType(i) !== B.type) return false;
+    if (B.col.length && !B.col.includes(bucket(i))) return false;
+    if (lim && (c.ci || []).some(y => !id.includes(y))) return false;
+    if (w.length) {
+      const h = norm([i.name, title(i), tr(i)?.t, c.t, tr(i)?.x, c.x].join(' '));
+      return w.every(y => h.includes(y));
+    }
+    return true;
+  });
+  const s = {
+    name: () => 0,
+    cmc: (a, b) => (card(a.rep).cmc ?? 99) - (card(b.rep).cmc ?? 99),
+    price: (a, b) => price(b.rep) - price(a.rep),
+    rank: (a, b) => (card(a.rep).rk ?? 1e9) - (card(b.rep).rk ?? 1e9),
+  }[B.sort];
+  const hit = x => (w.length && !w.every(y => norm(x.rep.name + ' ' + title(x.rep)).includes(y)) ? 1 : 0);
+  return (bGroups = g.sort((a, b) => hit(a) - hit(b) || s(a, b) || cmp(title(a.rep), title(b.rep))));
 }
-const bCount = d => { const p = played(d), t = groupBy(p, c => typeOfCard(infoK(c.k))), goal = d.format === 'commander' ? 100 : d.format === 'libre' ? 0 : 60; return `<b>${N(deckSize(d))}${goal ? ' / ' + goal : ''} cartes</b>${['Creature', 'Instant', 'Sorcery', 'Artifact', 'Enchantment', 'Planeswalker', 'Battle', 'Land'].filter(k => t.has(k)).map(k => `<span>${N(sum(t.get(k), c => c.q))} ${(sum(t.get(k), c => c.q) > 1 ? TYPES_PL[k] : label(TYPES, k)).toLowerCase()}</span>`).join('')}`; };
+const bCount = d => {
+  const p = played(d),
+    t = groupBy(p, c => typeOfCard(infoK(c.k))),
+    goal = d.format === 'commander' ? 100 : d.format === 'casual' ? 0 : 60;
+  return `<b>${N(deckSize(d))}${goal ? ' / ' + goal : ''} cartes</b>${[
+    'Creature',
+    'Instant',
+    'Sorcery',
+    'Artifact',
+    'Enchantment',
+    'Planeswalker',
+    'Battle',
+    'Land',
+  ]
+    .filter(k => t.has(k))
+    .map(
+      k =>
+        `<span>${N(sum(t.get(k), c => c.q))} ${(sum(t.get(k), c => c.q) > 1 ? TYPES_PL[k] : label(TYPES, k)).toLowerCase()}</span>`,
+    )
+    .join('')}`;
+};
 function tabBuild(d) {
-  const g = buildList(d), cmd = d.cards.some(c => c.z === 'cmd'); feed = { list: g, tpl: buildTile };
+  const g = buildList(d),
+    cmd = d.cards.some(c => c.z === 'cmd');
+  feed = { list: g, tpl: buildTile };
   return `<div class="bcount" id="bcount">${bCount(d)}</div>
   <div class="filters"><input id="b-q" type="search" placeholder="Chercher dans ta collection" value="${esc(B.q)}" aria-label="Chercher dans ta collection" autocomplete="off">
   <div class="chips" role="group" aria-label="Couleurs">${COLORS.map(([k, n]) => `<button data-act="b-col" data-k="${k}" aria-pressed="${B.col.includes(k)}"><i class="dot" data-c="${k}"></i>${n}</button>`).join('')}</div>
   <select id="b-type" data-b-f="type" aria-label="Type">${opt([['', 'Tous les types'], ...TYPES.slice(1)], B.type)}</select><select id="b-loc" data-b-f="loc" aria-label="Emplacement">${locOpts(B.loc, [['', 'Tous les emplacements']])}</select>
-  <select id="b-sort" data-b-f="sort" aria-label="Trier">${opt([['name', 'Tri : nom'], ['cmc', 'Tri : coût de mana'], ['price', 'Tri : prix'], ['rank', 'Tri : popularité en Commander']], B.sort)}</select>
+  <select id="b-sort" data-b-f="sort" aria-label="Trier">${opt(
+    [
+      ['name', 'Tri : nom'],
+      ['cmc', 'Tri : coût de mana'],
+      ['price', 'Tri : prix'],
+      ['rank', 'Tri : popularité en Commander'],
+    ],
+    B.sort,
+  )}</select>
   ${cmd ? `<button data-act="b-id" aria-pressed="${B.id}">Couleurs du commandant seulement</button>` : ''}</div>
   <p class="sub">${pl(g.length, 'carte différente', 'cartes différentes')}. ${isPic() ? 'Touche une image pour la mettre dans le deck ou l’en retirer, son nom pour la voir en grand.' : 'Coche une carte pour la mettre dans le deck.'}</p>
   ${g.length ? `<div class="${isPic() ? 'grid dg' : 'lines'} build picking" id="list"></div>` : '<p class="none">Aucune carte de ta collection ne correspond.</p>'}<div id="end"></div>`;
 }
 function setBuild(el, f) {
-  const d = S.decks.get(deckId), box = el.closest('[data-b]'), g = bGroups.find(x => x.key === box.dataset.b); let cs = d.cards.map(c => ({ ...c })); const n = inDeck(d, g.key), want = Math.max(0, f(n));
+  const d = S.decks.get(deckId),
+    box = el.closest('[data-b]'),
+    g = bGroups.find(x => x.key === box.dataset.b);
+  let cs = d.cards.map(c => ({ ...c }));
+  const n = inDeck(d, g.key),
+    want = Math.max(0, f(n));
   if (!want) cs = cs.filter(c => c.k !== g.key || c.z === 'maybe');
-  else { const c = cs.find(c => c.k === g.key && c.z === 'main') ?? cs.find(c => c.k === g.key && c.z !== 'maybe'); if (c) c.q += want - n; else cs.push({ k: g.key, n: g.rep.name, q: want, z: 'main' }); cs = cs.filter(c => c.q > 0); }
+  else {
+    const c = cs.find(c => c.k === g.key && c.z === 'main') ?? cs.find(c => c.k === g.key && c.z !== 'maybe');
+    if (c) c.q += want - n;
+    else cs.push({ k: g.key, n: g.rep.name, q: want, z: 'main' });
+    cs = cs.filter(c => c.q > 0);
+  }
   apply({ decks: { put: [{ ...d, cards: cs }] } }, '', { quiet: true });
-  const nd = S.decks.get(deckId); box.classList.toggle('on', want > 0); $('input[type=checkbox]', box).checked = want > 0; $('.ctl', box).outerHTML = buildCtl(nd, g); $('#bcount').innerHTML = bCount(nd); const h = $('#dsum'); if (h) h.innerHTML = deckLine(nd);
+  const nd = S.decks.get(deckId);
+  box.classList.toggle('on', want > 0);
+  $('input[type=checkbox]', box).checked = want > 0;
+  $('.ctl', box).outerHTML = buildCtl(nd, g);
+  $('#bcount').innerHTML = bCount(nd);
+  const h = $('#dsum');
+  if (h) h.innerHTML = deckLine(nd);
 }
 
-/* À sortir : la checklist des boîtes, en images ou en liste. */
+/* Pick tab: checklist of the cards to take out of the boxes, as images or as a list. */
 function tabPick(d, al) {
-  const pick = [...al.values()].flatMap(a => a.pick), n = sum(pick, x => x[1]), T = new Set(ticks[d.id] || []);
+  const pick = [...al.values()].flatMap(a => a.pick),
+    n = sum(pick, x => x[1]),
+    T = new Set(ticks[d.id] || []);
   if (!n) return '<p class="none">Rien à sortir : tout ce que tu possèdes pour ce deck est déjà avec lui.</p>';
-  const done = sum(pick, ([i, q]) => T.has(i.id) ? q : 0);
+  const done = sum(pick, ([i, q]) => (T.has(i.id) ? q : 0));
   return `<div class="bcount"><b id="tk">${N(done)} / ${N(n)} sorties</b><button class="hot" data-act="d-picked">Ranger les cochées avec le deck</button><button data-act="d-pickall">Tout cocher</button></div>
-  ${[...groupBy(pick, x => x[0].loc)].sort((a, b) => cmp(locName(a[0]), locName(b[0]))).map(([l, xs]) => `<section class="sec wide"><h3>${esc(locName(l))} <span>${N(sum(xs, x => x[1]))}</span></h3><div class="${isPic() ? 'grid dg' : 'lines'} picking">${xs.sort((a, b) => cmp(title(a[0]), title(b[0]))).map(([i, q]) => isPic()
-    ? `<label class="card tick" data-q="${q}"><span class="face">${pic(i)}</span><span class="ck"><input type="checkbox" data-pick="${esc(i.id)}|${q}"${T.has(i.id) ? ' checked' : ''}></span>${q > 1 ? `<span class="q">×${q}</span>` : ''}<b class="nm">${esc(title(i))}</b><small>${esc(i.setn)} ${esc(i.num)}</small></label>`
-    : `<label class="pk" data-img="${esc(image(i))}"><input type="checkbox" data-pick="${esc(i.id)}|${q}"${T.has(i.id) ? ' checked' : ''}><span>${q > 1 ? q + ' × ' : ''}${esc(title(i))}</span><small>${esc(i.setn)} ${esc(i.num)}</small></label>`).join('')}</div></section>`).join('')}`;
+  ${[...groupBy(pick, x => x[0].loc)]
+    .sort((a, b) => cmp(locName(a[0]), locName(b[0])))
+    .map(
+      ([l, xs]) =>
+        `<section class="sec wide"><h3>${esc(locName(l))} <span>${N(sum(xs, x => x[1]))}</span></h3><div class="${isPic() ? 'grid dg' : 'lines'} picking">${xs
+          .sort((a, b) => cmp(title(a[0]), title(b[0])))
+          .map(([i, q]) =>
+            isPic()
+              ? `<label class="card tick" data-q="${q}"><span class="face">${pic(i)}</span><span class="ck"><input type="checkbox" data-pick="${esc(i.id)}|${q}"${T.has(i.id) ? ' checked' : ''}></span>${q > 1 ? `<span class="q">×${q}</span>` : ''}<b class="nm">${esc(title(i))}</b><small>${esc(i.setn)} ${esc(i.num)}</small></label>`
+              : `<label class="pk" data-img="${esc(image(i))}"><input type="checkbox" data-pick="${esc(i.id)}|${q}"${T.has(i.id) ? ' checked' : ''}><span>${q > 1 ? q + ' × ' : ''}${esc(title(i))}</span><small>${esc(i.setn)} ${esc(i.num)}</small></label>`,
+          )
+          .join('')}</div></section>`,
+    )
+    .join('')}`;
 }
 function tabMiss(d, al) {
-  const M = [...al].filter(([, a]) => a.miss).map(([k, a]) => [d.cards.find(x => x.k === k), a.miss]), U = [...al.values()].flatMap(a => a.busy);
-  const row = (html, img, name, q, sub, act) => isPic() ? `<article class="card" ${act}><button class="face" data-act="d-card" aria-label="${esc(name)}">${html}</button>${q > 1 ? `<span class="q">×${q}</span>` : ''}<b class="nm">${esc(name)}</b><small>${esc(sub)}</small></article>` : `<div class="ml" ${act} data-img="${esc(img)}"><button class="lnk" data-act="d-card">${q > 1 ? q + ' × ' : ''}${esc(name)}</button><small>${esc(sub)}</small></div>`;
+  const M = [...al].filter(([, a]) => a.miss).map(([k, a]) => [d.cards.find(x => x.k === k), a.miss]),
+    U = [...al.values()].flatMap(a => a.busy);
+  const row = (html, img, name, q, sub, act) =>
+    isPic()
+      ? `<article class="card" ${act}><button class="face" data-act="d-card" aria-label="${esc(name)}">${html}</button>${q > 1 ? `<span class="q">×${q}</span>` : ''}<b class="nm">${esc(name)}</b><small>${esc(sub)}</small></article>`
+      : `<div class="ml" ${act} data-img="${esc(img)}"><button class="lnk" data-act="d-card">${q > 1 ? q + ' × ' : ''}${esc(name)}</button><small>${esc(sub)}</small></div>`;
   const cls = isPic() ? 'grid dg' : 'lines';
   return `${M.length ? `<div class="row"><p>Environ ${E(missCost(al))} au prix Scryfall du jour, pour les cartes dont le prix est connu.</p><button data-act="d-copymiss">Copier la liste d’achat</button></div><div class="${cls}">${M.map(([c, q]) => row(faceK(c), infoK(c.k)?.img || '', nameK(c), q, infoK(c.k)?.eur != null ? E(infoK(c.k).eur) : 'Prix inconnu', `data-k="${esc(c.k)}"`)).join('')}</div>` : '<p class="none">Tu possèdes toutes les cartes de ce deck.</p>'}
   ${U.length ? `<h3>Utilisées par un autre deck</h3><div class="${cls}">${U.map(([i, q]) => row(pic(i), image(i), title(i), q, busyDeck(i), `data-k="${esc(keyOf(i))}"`)).join('')}</div>` : ''}`;
 }
-const deckLine = d => `${label(FORMATS, d.format)}, ${pl(deckSize(d), 'carte')}${identity(d).length ? `, ${identity(d).map(x => label(COLORS, x).toLowerCase()).join(', ')}` : ''}. ${d.loc ? `Rangé dans <a href="#emplacement-${esc(d.loc)}">${esc(locName(d.loc))}</a>.` : 'Pas encore rangé.'}`;
+const deckLine = d =>
+  `${label(FORMATS, d.format)}, ${pl(deckSize(d), 'carte')}${
+    identity(d).length
+      ? `, ${identity(d)
+          .map(x => label(COLORS, x).toLowerCase())
+          .join(', ')}`
+      : ''
+  }. ${d.loc ? `Rangé dans <a href="#location-${esc(d.loc)}">${esc(locName(d.loc))}</a>.` : 'Pas encore rangé.'}`;
 function pageDeck(id) {
-  const d = S.decks.get(id); if (!d) { location.hash = '#decks'; return; } B ??= B0(); feed = null; units = [];
-  const al = allocate(d), A = [...al.values()], miss = sum(A, a => a.miss), nPick = sum(A, a => sum(a.pick, x => x[1])), busy = A.flatMap(a => a.busy), W = warnings(d), p = played(d);
-  const spells = p.filter(c => infoK(c.k)?.t && typeOfCard(infoK(c.k)) !== 'Land'), lands = sum(p.filter(c => typeOfCard(infoK(c.k)) === 'Land'), c => c.q), nS = sum(spells, c => c.q), avg = nS ? sum(spells, c => c.q * infoK(c.k).cmc) / nS : 0;
-  const leg = d.format === 'commander' && !d.cards.some(c => c.z === 'cmd') ? d.cards.filter(c => { const i = infoK(c.k); return i && (/Legendary/.test(i.t) && /Creature/.test(i.t.split(' // ')[0]) || /can be your commander/i.test(i.x || '')); }) : [];
-  if (!d.cards.length && deckTab === 'deck') deckTab = 'construire';
-  const tabs = [['deck', `Deck (${N(sum(d.cards, c => c.q))})`], ['construire', 'Construire'], ['sortir', `À sortir (${N(nPick)})`], ['manque', `Manquantes (${N(miss + sum(busy, x => x[1]))})`], ['stats', 'Statistiques']];
-  const cov = d.cards.find(c => c.z === 'cmd') || d.cards.find(c => typeOfCard(infoK(c.k)) !== 'Land'), act = document.activeElement?.id === 'b-q' ? [$('#b-q').selectionStart, $('#b-q').selectionEnd] : null, keep = shown;
+  const d = S.decks.get(id);
+  if (!d) {
+    location.hash = '#decks';
+    return;
+  }
+  B ??= B0();
+  feed = null;
+  units = [];
+  const al = allocate(d),
+    A = [...al.values()],
+    miss = sum(A, a => a.miss),
+    nPick = sum(A, a => sum(a.pick, x => x[1])),
+    busy = A.flatMap(a => a.busy),
+    W = warnings(d),
+    p = played(d);
+  const spells = p.filter(c => infoK(c.k)?.t && typeOfCard(infoK(c.k)) !== 'Land'),
+    lands = sum(
+      p.filter(c => typeOfCard(infoK(c.k)) === 'Land'),
+      c => c.q,
+    ),
+    nS = sum(spells, c => c.q),
+    avg = nS ? sum(spells, c => c.q * infoK(c.k).cmc) / nS : 0;
+  const leg =
+    d.format === 'commander' && !d.cards.some(c => c.z === 'cmd')
+      ? d.cards.filter(c => {
+          const i = infoK(c.k);
+          return (
+            i &&
+            ((/Legendary/.test(i.t) && /Creature/.test(i.t.split(' // ')[0])) ||
+              /can be your commander/i.test(i.x || ''))
+          );
+        })
+      : [];
+  if (!d.cards.length && deckTab === 'deck') deckTab = 'build';
+  const tabs = [
+    ['deck', `Deck (${N(sum(d.cards, c => c.q))})`],
+    ['build', 'Construire'],
+    ['pick', `À sortir (${N(nPick)})`],
+    ['missing', `Manquantes (${N(miss + sum(busy, x => x[1]))})`],
+    ['stats', 'Statistiques'],
+  ];
+  const cov = d.cards.find(c => c.z === 'cmd') || d.cards.find(c => typeOfCard(infoK(c.k)) !== 'Land'),
+    act = document.activeElement?.id === 'b-q' ? [$('#b-q').selectionStart, $('#b-q').selectionEnd] : null,
+    keep = shown;
   const hero = deckTab === 'deck' && isPic() && cov && cov === soloCmd(d);
-  const views = `<div class="row vbar"><div class="seg" role="group" aria-label="Affichage">${(deckTab === 'deck' ? DVIEWS : [['grid', 'Images'], ['list', 'Liste']]).map(([k, l]) => `<button data-act="dview" data-k="${k}" aria-pressed="${deckTab === 'deck' ? pref.dview === k : isPic() === (k === 'grid')}">${l}</button>`).join('')}</div>
+  const views = `<div class="row vbar"><div class="seg" role="group" aria-label="Affichage">${(deckTab === 'deck'
+    ? DVIEWS
+    : [
+        ['grid', 'Images'],
+        ['list', 'Liste'],
+      ]
+  )
+    .map(
+      ([k, l]) =>
+        `<button data-act="dview" data-k="${k}" aria-pressed="${deckTab === 'deck' ? pref.dview === k : isPic() === (k === 'grid')}">${l}</button>`,
+    )
+    .join('')}</div>
     ${deckTab === 'deck' ? `<select id="p-dg" data-p="dgroup" aria-label="Regrouper">${opt(DGROUPS, pref.dgroup)}</select><select id="p-ds" data-p="dsort" aria-label="Trier">${opt(DSORTS, pref.dsort)}</select>` : ''}${isPic() ? `<select id="p-dz" data-p="dsize" aria-label="Taille des images">${opt(SIZES, pref.dsize)}</select>` : ''}
     ${deckTab === 'deck' ? `<button data-act="selmode" aria-pressed="${selMode}">Sélectionner</button>` : ''}</div>`;
-  const body = deckTab === 'construire' ? tabBuild(d) : deckTab === 'sortir' ? tabPick(d, al) : deckTab === 'manque' ? tabMiss(d, al)
-    : deckTab === 'stats' ? (nS ? `<section class="mini"><div><h3>Courbe de mana, moyenne ${avg.toFixed(2).replace('.', ',')}</h3>${curve(spells.map(c => [infoK(c.k).cmc, c.q]))}</div><div><h3>Types</h3>${bars([...groupBy(p, c => typeOfCard(infoK(c.k)))].map(([t, cs]) => [TYPES_PL[t], sum(cs, c => c.q)]).sort((a, b) => b[1] - a[1]))}<p class="sub">${pl(lands, 'terrain')}. Valeur ${E(sum(p, c => c.q * cprice(al, c)))}.</p></div><div><h3>Couleurs, hors terrains</h3>${bars(COLORS.map(([k, n]) => [n, sum(spells.filter(c => bucketC(infoK(c.k)) === k), c => c.q), k]).filter(x => x[1]), N, true)}</div></section>` : '<p class="none">Ajoute des cartes pour voir la courbe et la répartition.</p>')
-    : `<form id="d-add" class="row"><input id="d-q" type="search" list="own" placeholder="Ajouter une carte par son nom" aria-label="Ajouter une carte" autocomplete="off"><datalist id="own"></datalist><button>Ajouter</button></form>${leg.length ? `<p class="row">Commandant possible : ${leg.map(c => `<button data-act="set-cmd" data-k="${esc(c.k)}">${esc(nameK(c))}</button>`).join('')}</p>` : ''}${deckCards(d, al)}`;
-  $('#main').innerHTML = `<section class="dhead">${cov ? `<div class="cov card${hero && sel.has(cid(cov)) ? ' on' : ''}" ${hero ? `data-g="${esc(cid(cov))}" ` : ''}data-k="${esc(cov.k)}"><button class="face" data-act="d-card" aria-label="${esc(nameK(cov))}">${cface(al, cov)}</button>${hero ? ck(cid(cov), nameK(cov)) : ''}</div>` : ''}<div class="head"><a class="back" href="#decks">Decks</a><h1>${esc(d.name)}</h1><p id="dsum">${deckLine(d)}</p>
+  const body =
+    deckTab === 'build'
+      ? tabBuild(d)
+      : deckTab === 'pick'
+        ? tabPick(d, al)
+        : deckTab === 'missing'
+          ? tabMiss(d, al)
+          : deckTab === 'stats'
+            ? nS
+              ? `<section class="mini"><div><h3>Courbe de mana, moyenne ${avg.toFixed(2).replace('.', ',')}</h3>${curve(spells.map(c => [infoK(c.k).cmc, c.q]))}</div><div><h3>Types</h3>${bars([...groupBy(p, c => typeOfCard(infoK(c.k)))].map(([t, cs]) => [TYPES_PL[t], sum(cs, c => c.q)]).sort((a, b) => b[1] - a[1]))}<p class="sub">${pl(lands, 'terrain')}. Valeur ${E(sum(p, c => c.q * cprice(al, c)))}.</p></div><div><h3>Couleurs, hors terrains</h3>${bars(
+                  COLORS.map(([k, n]) => [
+                    n,
+                    sum(
+                      spells.filter(c => bucketC(infoK(c.k)) === k),
+                      c => c.q,
+                    ),
+                    k,
+                  ]).filter(x => x[1]),
+                  N,
+                  true,
+                )}</div></section>`
+              : '<p class="none">Ajoute des cartes pour voir la courbe et la répartition.</p>'
+            : `<form id="d-add" class="row"><input id="d-q" type="search" list="own" placeholder="Ajouter une carte par son nom" aria-label="Ajouter une carte" autocomplete="off"><datalist id="own"></datalist><button>Ajouter</button></form>${leg.length ? `<p class="row">Commandant possible : ${leg.map(c => `<button data-act="set-cmd" data-k="${esc(c.k)}">${esc(nameK(c))}</button>`).join('')}</p>` : ''}${deckCards(d, al)}`;
+  $('#main').innerHTML =
+    `<section class="dhead">${cov ? `<div class="cov card${hero && sel.has(cid(cov)) ? ' on' : ''}" ${hero ? `data-g="${esc(cid(cov))}" ` : ''}data-k="${esc(cov.k)}"><button class="face" data-act="d-card" aria-label="${esc(nameK(cov))}">${cface(al, cov)}</button>${hero ? ck(cid(cov), nameK(cov)) : ''}</div>` : ''}<div class="head"><a class="back" href="#decks">Decks</a><h1>${esc(d.name)}</h1><p id="dsum">${deckLine(d)}</p>
   <div class="row"><button data-act="d-edit">Réglages du deck</button><button data-act="d-paste">Coller une liste</button><button data-act="d-copy">Copier la liste</button><button class="danger" data-act="d-del">Supprimer</button></div></div></section>${W.length && d.cards.length ? `<ul class="warn">${W.map(x => `<li>${esc(x)}</li>`).join('')}</ul>` : ''}
   <div class="tabs" role="tablist">${tabs.map(([k, l]) => `<button role="tab" data-act="tab" data-k="${k}" aria-selected="${deckTab === k}">${l}</button>`).join('')}</div>${deckTab === 'stats' ? '' : views}<div id="tab" style="--w:${+pref.dsize || 180}px">${body}</div>`;
   if (feed) startFeed(Math.max(keep, STEP));
-  if (act) { $('#b-q').focus(); $('#b-q').setSelectionRange(...act); }
+  if (act) {
+    $('#b-q').focus();
+    $('#b-q').setSelectionRange(...act);
+  }
 }
-/* Exemplaires réels des cartes choisies dans un deck : ceux rangés avec lui, puis ceux des boîtes. */
-const deckChosen = () => { const d = S.decks.get(deckId); return d.cards.filter(c => sel.has(cid(c))); };
-const deckPairs = () => { const al = allocate(S.decks.get(deckId)), ks = new Set(deckChosen().map(c => c.k)); return [...ks].flatMap(k => { const a = al.get(k); return a ? [...a.here, ...a.pick] : []; }); };
+/* Physical copies of the cards selected in a deck: those stored with it, then those in boxes. */
+const deckChosen = () => {
+  const d = S.decks.get(deckId);
+  return d.cards.filter(c => sel.has(cid(c)));
+};
+const deckPairs = () => {
+  const al = allocate(S.decks.get(deckId)),
+    ks = new Set(deckChosen().map(c => c.k));
+  return [...ks].flatMap(k => {
+    const a = al.get(k);
+    return a ? [...a.here, ...a.pick] : [];
+  });
+};
 async function deckMove() {
-  const p = deckPairs(), n = sum(p, x => x[1]); if (!n) return toast('Aucun exemplaire à déplacer : ces cartes manquent ou sont dans un autre deck');
-  const from = [...groupBy(p, x => x[0].loc)].map(([l, xs]) => `${N(sum(xs, x => x[1]))} dans ${esc(locName(l))}`).join(', ');
-  const r = await askLoc(`Déplacer ${pl(n, 'carte')}`, `<p>Actuellement : ${from}.</p><label><input type="checkbox" name="off"> Les retirer aussi de la liste du deck</label>`, 'Déplacer'); if (!r) return;
-  const m = merger(); let k = 0; for (const [i, q] of p) if (i.loc !== r.loc) { m.take(i.id, q); m.add({ ...i, loc: r.loc }, q); k += q; }
-  const d = S.decks.get(deckId), P = { ...(r.add && { locations: { put: [r.add] } }), ...m.patch }; if (r.off) P.decks = { put: [{ ...d, cards: d.cards.filter(c => !sel.has(cid(c))) }] };
-  if (!k && !r.off) return toast('Ces cartes y sont déjà'); sel.clear(); apply(P, `${pl(k, 'carte')} vers ${r.add?.name ?? locName(r.loc)}`);
+  const p = deckPairs(),
+    n = sum(p, x => x[1]);
+  if (!n) return toast('Aucun exemplaire à déplacer : ces cartes manquent ou sont dans un autre deck');
+  const from = [...groupBy(p, x => x[0].loc)]
+    .map(([l, xs]) => `${N(sum(xs, x => x[1]))} dans ${esc(locName(l))}`)
+    .join(', ');
+  const r = await askLoc(
+    `Déplacer ${pl(n, 'carte')}`,
+    `<p>Actuellement : ${from}.</p><label><input type="checkbox" name="off"> Les retirer aussi de la liste du deck</label>`,
+    'Déplacer',
+  );
+  if (!r) return;
+  const m = merger();
+  let k = 0;
+  for (const [i, q] of p)
+    if (i.loc !== r.loc) {
+      m.take(i.id, q);
+      m.add({ ...i, loc: r.loc }, q);
+      k += q;
+    }
+  const d = S.decks.get(deckId),
+    P = { ...(r.add && { locations: { put: [r.add] } }), ...m.patch };
+  if (r.off) P.decks = { put: [{ ...d, cards: d.cards.filter(c => !sel.has(cid(c))) }] };
+  if (!k && !r.off) return toast('Ces cartes y sont déjà');
+  sel.clear();
+  apply(P, `${pl(k, 'carte')} vers ${r.add?.name ?? locName(r.loc)}`);
 }
 async function deckZone() {
-  const r = await ask('Changer de zone', `<label>Zone<select name="z">${opt(ZONES, 'main')}</select></label>`, 'Changer'); if (!r) return; const d = S.decks.get(deckId), cs = [];
-  for (const c of d.cards) { const n = { ...c, z: sel.has(cid(c)) ? r.z : c.z }, o = cs.find(x => x.k === n.k && x.z === n.z); o ? o.q += n.q : cs.push(n); }
-  sel.clear(); setDeck(d, cs, 'Zone changée');
+  const r = await ask(
+    'Changer de zone',
+    `<label>Zone<select name="z">${opt(ZONES, 'main')}</select></label>`,
+    'Changer',
+  );
+  if (!r) return;
+  const d = S.decks.get(deckId),
+    cs = [];
+  for (const c of d.cards) {
+    const n = { ...c, z: sel.has(cid(c)) ? r.z : c.z },
+      o = cs.find(x => x.k === n.k && x.z === n.z);
+    o ? (o.q += n.q) : cs.push(n);
+  }
+  sel.clear();
+  setDeck(d, cs, 'Zone changée');
 }
-function ticked() { const all = $$('[data-pick]'), on = all.filter(c => c.checked), q = l => sum(l, c => +c.dataset.pick.split('|')[1]); ticks[deckId] = on.map(c => c.dataset.pick.split('|')[0]); saveTicks(); $('#tk').textContent = `${N(q(on))} / ${N(q(all))} sorties`; }
+function ticked() {
+  const all = $$('[data-pick]'),
+    on = all.filter(c => c.checked),
+    q = l => sum(l, c => +c.dataset.pick.split('|')[1]);
+  ticks[deckId] = on.map(c => c.dataset.pick.split('|')[0]);
+  saveTicks();
+  $('#tk').textContent = `${N(q(on))} / ${N(q(all))} sorties`;
+}
 const setDeck = (d, cs, msg) => apply({ decks: { put: [{ ...d, cards: cs }] } }, msg);
-const editCard = (d, k, z, f) => { const cs = d.cards.map(c => ({ ...c })), c = cs.find(x => x.k === k && x.z === z); if (!c) return; f(c, cs); return cs.filter(x => x.q > 0); };
+const editCard = (d, k, z, f) => {
+  const cs = d.cards.map(c => ({ ...c })),
+    c = cs.find(x => x.k === k && x.z === z);
+  if (!c) return;
+  f(c, cs);
+  return cs.filter(x => x.q > 0);
+};
 
-/* ---------- Statistiques ---------- */
-const bars = (rows, f = N, dots) => { const max = Math.max(...rows.map(r => r[1]), 1); return `<div class="bars">${rows.map(([l, v, k, tip]) => `<div class="b" title="${esc(tip || `${l} : ${f(v)}`)}"><span>${esc(l)}</span><span class="t"><i${dots ? ` data-c="${k}"` : ''} style="width:${(v / max * 100).toFixed(2)}%"></i></span><b>${f(v)}</b></div>`).join('')}</div>`; };
-function curve(list) { const c = Array(8).fill(0); list.forEach(([m, q]) => { c[Math.min(7, Math.floor(m))] += q; }); const max = Math.max(...c, 1); return `<div class="curve">${c.map((v, i) => `<div title="Coût ${i === 7 ? '7 ou plus' : i} : ${pl(v, 'carte')}"><b>${v ? N(v) : ''}</b><i style="height:${(v / max * 100).toFixed(1)}%"></i><span>${i === 7 ? '7+' : i}</span></div>`).join('')}</div>`; }
+/* ---------- Statistics ---------- */
+const bars = (rows, f = N, dots) => {
+  const max = Math.max(...rows.map(r => r[1]), 1);
+  return `<div class="bars">${rows.map(([l, v, k, tip]) => `<div class="b" title="${esc(tip || `${l} : ${f(v)}`)}"><span>${esc(l)}</span><span class="t"><i${dots ? ` data-c="${k}"` : ''} style="width:${((v / max) * 100).toFixed(2)}%"></i></span><b>${f(v)}</b></div>`).join('')}</div>`;
+};
+function curve(list) {
+  const c = Array(8).fill(0);
+  list.forEach(([m, q]) => {
+    c[Math.min(7, Math.floor(m))] += q;
+  });
+  const max = Math.max(...c, 1);
+  return `<div class="curve">${c.map((v, i) => `<div title="Coût ${i === 7 ? '7 ou plus' : i} : ${pl(v, 'carte')}"><b>${v ? N(v) : ''}</b><i style="height:${((v / max) * 100).toFixed(1)}%"></i><span>${i === 7 ? '7+' : i}</span></div>`).join('')}</div>`;
+}
 function pageStats() {
   if (!S.items.size) return empty();
-  const all = items(), real = all.filter(i => !isToken(i)), Q = l => sum(l, i => i.qty), V = l => sum(l, i => i.qty * price(i)), total = Q(all), val = V(all), scan = sum(all, i => i.qty * (i.price ?? 0));
-  const known = real.filter(i => card(i).t), byVal = [...all].sort((a, b) => price(b) - price(a)); let acc = 0, half = 0; for (const i of byVal) for (let q = 0; q < i.qty && acc < val / 2; q++) { acc += price(i); half++; }
-  const names = groupBy(real, keyOf), extra = sum([...names], ([, g]) => /Basic/.test(card(g[0]).t || '') || /^(Plains|Island|Swamp|Mountain|Forest)$/.test(g[0].name) ? 0 : Math.max(0, Q(g) - 4));
-  const cnt = (f, L) => { const g = groupBy(known, f); return L.map(([k, n]) => [n, Q(g.get(k) || []), k]).filter(x => x[1]); };
-  const sets = [...groupBy(real, i => i.setc)].map(([code, g]) => { const s = SETS.d?.[code.toLowerCase()], own = new Set(g.filter(i => !s || !/^\d+$/.test(i.num) || +i.num <= s[0]).map(i => i.num)).size; return { n: g[0].setn, q: Q(g), own, size: s?.[0], code }; });
-  const comp = sets.filter(s => s.size).sort((a, b) => b.own / b.size - a.own / a.size).slice(0, 10), bySet = [...sets].sort((a, b) => b.q - a.q).slice(0, 10);
-  const spells = [...names].map(([k, g]) => ({ k, c: card(g[0]) })).filter(x => x.c.t && typeOfCard(x.c) !== 'Land' && x.c.leg?.includes('commander'));
-  const cmds = [...names].map(([k, g]) => ({ i: g[0], c: card(g[0]), k })).filter(x => /Legendary/.test(x.c.t || '') && /Creature/.test((x.c.t || '').split(' // ')[0]) && x.c.leg?.includes('commander')).map(x => ({ ...x, n: spells.filter(s => s.k !== x.k && s.c.ci.every(y => x.c.ci.includes(y))).length })).sort((a, b) => b.n - a.n || cmp(title(a.i), title(b.i)));
-  const top = [...groupBy(all, i => i.sid + i.foil).values()].map(g => g[0]).sort((a, b) => price(b) - price(a)).slice(0, 12), dup = [...names].filter(([, g]) => !/^(Plains|Island|Swamp|Mountain|Forest)$/.test(g[0].name)).map(([k, g]) => [title(g[0]), Q(g), k]).sort((a, b) => b[1] - a[1]).slice(0, 10);
-  const wait = known.length < real.length ? `<p class="sub">Couleurs, coûts et types portent sur ${pl(Q(known), 'carte')} : Scryfall n’a pas encore renseigné les autres.</p>` : '';
+  const all = items(),
+    real = all.filter(i => !isToken(i)),
+    Q = l => sum(l, i => i.qty),
+    V = l => sum(l, i => i.qty * price(i)),
+    total = Q(all),
+    val = V(all),
+    scan = sum(all, i => i.qty * (i.price ?? 0));
+  const known = real.filter(i => card(i).t),
+    byVal = [...all].sort((a, b) => price(b) - price(a));
+  let acc = 0,
+    half = 0;
+  for (const i of byVal)
+    for (let q = 0; q < i.qty && acc < val / 2; q++) {
+      acc += price(i);
+      half++;
+    }
+  const names = groupBy(real, keyOf),
+    extra = sum([...names], ([, g]) =>
+      /Basic/.test(card(g[0]).t || '') || /^(Plains|Island|Swamp|Mountain|Forest)$/.test(g[0].name)
+        ? 0
+        : Math.max(0, Q(g) - 4),
+    );
+  const cnt = (f, L) => {
+    const g = groupBy(known, f);
+    return L.map(([k, n]) => [n, Q(g.get(k) || []), k]).filter(x => x[1]);
+  };
+  const sets = [...groupBy(real, i => i.setc)].map(([code, g]) => {
+    const s = SETS.d?.[code.toLowerCase()],
+      own = new Set(g.filter(i => !s || !/^\d+$/.test(i.num) || +i.num <= s[0]).map(i => i.num)).size;
+    return { n: g[0].setn, q: Q(g), own, size: s?.[0], code };
+  });
+  const comp = sets
+      .filter(s => s.size)
+      .sort((a, b) => b.own / b.size - a.own / a.size)
+      .slice(0, 10),
+    bySet = [...sets].sort((a, b) => b.q - a.q).slice(0, 10);
+  const spells = [...names]
+    .map(([k, g]) => ({ k, c: card(g[0]) }))
+    .filter(x => x.c.t && typeOfCard(x.c) !== 'Land' && x.c.leg?.includes('commander'));
+  const cmds = [...names]
+    .map(([k, g]) => ({ i: g[0], c: card(g[0]), k }))
+    .filter(
+      x =>
+        /Legendary/.test(x.c.t || '') &&
+        /Creature/.test((x.c.t || '').split(' // ')[0]) &&
+        x.c.leg?.includes('commander'),
+    )
+    .map(x => ({ ...x, n: spells.filter(s => s.k !== x.k && s.c.ci.every(y => x.c.ci.includes(y))).length }))
+    .sort((a, b) => b.n - a.n || cmp(title(a.i), title(b.i)));
+  const top = [...groupBy(all, i => i.sid + i.foil).values()]
+      .map(g => g[0])
+      .sort((a, b) => price(b) - price(a))
+      .slice(0, 12),
+    dup = [...names]
+      .filter(([, g]) => !/^(Plains|Island|Swamp|Mountain|Forest)$/.test(g[0].name))
+      .map(([k, g]) => [title(g[0]), Q(g), k])
+      .sort((a, b) => b[1] - a[1])
+      .slice(0, 10);
+  const wait =
+    known.length < real.length
+      ? `<p class="sub">Couleurs, coûts et types portent sur ${pl(Q(known), 'carte')} : Scryfall n’a pas encore renseigné les autres.</p>`
+      : '';
   const fig = (v, l) => `<div><b>${v}</b><span>${l}</span></div>`;
-  $('#main').innerHTML = `<section class="lead"><h1>${half ? `La moitié de la valeur tient dans ${pl(half, 'carte')} sur ${N(total)}` : pl(total, 'carte')}</h1>
+  $('#main').innerHTML =
+    `<section class="lead"><h1>${half ? `La moitié de la valeur tient dans ${pl(half, 'carte')} sur ${N(total)}` : pl(total, 'carte')}</h1>
   <div class="figs">${fig(E(val), 'valeur actuelle')}${fig(E(scan), 'valeur aux prix du scan')}${fig(N(names.size), 'noms différents')}${fig(N(sets.length), 'éditions, hors jetons')}${fig(N(extra), 'copies au-delà de 4, hors terrains de base')}</div></section>
   <section class="top"><h2>Tes cartes les plus chères</h2><div class="strip">${top.map(i => `<article class="card" data-i="${esc(i.id)}"><button class="face" data-act="card-i" aria-label="${esc(title(i))}">${pic(i)}</button><b class="nm">${E(price(i))}</b><small>${esc(locName(i.loc))}</small></article>`).join('')}</div></section>
   ${wait}<div class="panels">
-  ${known.length ? `<section><h2>Couleurs</h2>${bars(cnt(bucket, COLORS), N, true)}</section><section><h2>Courbe de mana, hors terrains</h2>${curve(known.filter(i => mainType(i) !== 'Land').map(i => [card(i).cmc, i.qty]))}</section><section><h2>Types</h2>${bars(cnt(mainType, TYPES.map(([k]) => [k, TYPES_PL[k]])).sort((a, b) => b[1] - a[1]))}</section>` : ''}
+  ${
+    known.length
+      ? `<section><h2>Couleurs</h2>${bars(cnt(bucket, COLORS), N, true)}</section><section><h2>Courbe de mana, hors terrains</h2>${curve(known.filter(i => mainType(i) !== 'Land').map(i => [card(i).cmc, i.qty]))}</section><section><h2>Types</h2>${bars(
+          cnt(
+            mainType,
+            TYPES.map(([k]) => [k, TYPES_PL[k]]),
+          ).sort((a, b) => b[1] - a[1]),
+        )}</section>`
+      : ''
+  }
   <section><h2>Raretés</h2>${bars(RAR.map(([k, n]) => [n, Q(real.filter(i => i.rarity === k))]).filter(x => x[1]))}</section>
-  <section><h2>Valeur par emplacement</h2>${bars(locs().map(l => [l.name, V(all.filter(i => i.loc === l.id))]).sort((a, b) => b[1] - a[1]), E)}</section>
+  <section><h2>Valeur par emplacement</h2>${bars(
+    locs()
+      .map(l => [l.name, V(all.filter(i => i.loc === l.id))])
+      .sort((a, b) => b[1] - a[1]),
+    E,
+  )}</section>
   <section><h2>Éditions les plus présentes</h2>${bars(bySet.map(s => [s.n, s.q]))}</section>
-  ${comp.length ? `<section><h2>Éditions les plus complètes</h2>${bars(comp.map(s => [s.n, s.own / s.size * 100, '', `${s.n} : ${s.own} cartes différentes sur ${s.size}`]), v => Math.round(v) + ' %')}</section>` : ''}
+  ${
+    comp.length
+      ? `<section><h2>Éditions les plus complètes</h2>${bars(
+          comp.map(s => [s.n, (s.own / s.size) * 100, '', `${s.n} : ${s.own} cartes différentes sur ${s.size}`]),
+          v => Math.round(v) + ' %',
+        )}</section>`
+      : ''
+  }
   <section><h2>Le plus d’exemplaires</h2>${bars(dup)}</section></div>
   ${cmds.length ? `<section class="cmds"><h2>${pl(cmds.length, 'commandant possible', 'commandants possibles')} dans ta collection</h2><p>Classés par nombre de sorts différents que tu possèdes déjà dans leur identité couleur.</p><div class="decks">${cmds.map(x => `<article class="deck" data-i="${esc(x.i.id)}"><button class="face" data-act="card-i" aria-label="${esc(title(x.i))}">${pic(x.i)}</button><span><b>${esc(title(x.i))}</b><span class="ids">${x.c.ci.map(y => `<i class="dot" data-c="${y}" title="${label(COLORS, y)}"></i>`).join('') || 'Incolore'}</span><span>${pl(x.n, 'sort jouable', 'sorts jouables')}</span><button data-act="start" data-id="${esc(x.i.id)}">Commencer un deck</button></span></article>`).join('')}</div></section>` : ''}`;
 }
 
-/* ---------- Logiciel : version, mise à jour, accès wifi ---------- */
-let APP = { version: '', bureau: false, local: false, maj: null, reseau: null }, majVue = '';
-const lien = (u, t) => /^https:\/\/github\.com\//.test(u || '') ? `<a class="btn" href="${esc(u)}" target="_blank" rel="noopener noreferrer">${t}</a>` : '';
-/* Petit encart dans le coin quand une version est disponible. */
-function drawMaj() {
-  const m = APP.maj, b = $('#maj'), on = m && ['dispo', 'installeur', 'installation'].includes(m.statut) && majVue !== m.version;
-  b.hidden = !on; if (!on) return;
-  b.innerHTML = m.statut === 'installation' ? '<b>Installation…</b><span>L’application redémarre toute seule.</span>'
-    : `<b>Version ${esc(m.version)} disponible</b>${m.statut === 'installeur' ? '<span>Celle-ci demande de relancer l’installeur. Ta collection est conservée.</span>' : ''}<div class="row">${m.statut === 'dispo' ? '<button class="hot" data-act="maj-go">Mettre à jour</button>' : lien(m.page, 'Télécharger')}${m.statut === 'dispo' ? lien(m.page, 'Nouveautés') : ''}<button data-act="maj-tard">Plus tard</button></div>`;
+/* ---------- App: version, updates, network access ---------- */
+let APP = { version: '', desktop: false, local: false, update: null, network: null },
+  dismissed = '';
+const link = (u, t) =>
+  /^https:\/\/github\.com\//.test(u || '')
+    ? `<a class="btn" href="${esc(u)}" target="_blank" rel="noopener noreferrer">${t}</a>`
+    : '';
+/* Small card in the corner when a new version is available. */
+function drawUpdate() {
+  const u = APP.update,
+    box = $('#update'),
+    on = u && ['available', 'installer-required', 'installing'].includes(u.status) && dismissed !== u.version;
+  box.hidden = !on;
+  if (!on) return;
+  box.innerHTML =
+    u.status === 'installing'
+      ? '<b>Installation…</b><span>L’application redémarre toute seule.</span>'
+      : `<b>Version ${esc(u.version)} disponible</b>${u.status === 'installer-required' ? '<span>Celle-ci demande de relancer l’installeur. Ta collection est conservée.</span>' : ''}<div class="row">${u.status === 'available' ? '<button class="hot" data-act="update-install">Mettre à jour</button>' : link(u.url, 'Télécharger')}${u.status === 'available' ? link(u.url, 'Nouveautés') : ''}<button data-act="update-dismiss">Plus tard</button></div>`;
 }
 async function readApp(first) {
-  try { APP = first ? await api('/api/pret', {}) : await api('/api/app'); } catch { return; }
-  drawMaj(); if (first && APP.nouvelle) toast(`Collection Magic ${APP.version} est installée`);
+  try {
+    APP = first ? await api('/api/ready', {}) : await api('/api/app');
+  } catch {
+    return;
+  }
+  drawUpdate();
+  if (first && APP.justUpdated) toast(`Collection Magic ${APP.version} est installée`);
 }
-const majTexte = () => ({ 'a-jour': 'Tu as la dernière version.', dispo: `La version ${APP.maj?.version} est prête à installer.`, installeur: `La version ${APP.maj?.version} demande de relancer l’installeur.`, refusee: `La version ${APP.maj?.version} n’a pas réussi à démarrer, la précédente a été remise. La prochaine version sera proposée normalement.`, erreur: `Vérification impossible : ${APP.maj?.message || 'erreur inconnue'}.`, inactif: 'Mise à jour désactivée dans cette version de développement.' })[APP.maj?.statut] || 'Pas encore vérifié.';
-setInterval(() => { if (!document.hidden && APP.bureau) readApp(); }, 15 * 60e3);
+const UPDATE_ERRORS = {
+  signature: 'signature invalide, mise à jour refusée',
+  payload: 'contenu de la mise à jour invalide',
+  network: 'GitHub est injoignable',
+};
+const updateText = () => {
+  const u = APP.update || {};
+  return (
+    {
+      'up-to-date': 'Tu as la dernière version.',
+      available: `La version ${u.version} est prête à installer.`,
+      'installer-required': `La version ${u.version} demande de relancer l’installeur.`,
+      rejected: `La version ${u.version} n’a pas réussi à démarrer, la précédente a été remise. La prochaine version sera proposée normalement.`,
+      error: `Vérification impossible : ${UPDATE_ERRORS[u.code] || u.message || 'erreur inconnue'}.`,
+      disabled: 'Mise à jour désactivée dans cette version de développement.',
+    }[u.status] || 'Pas encore vérifié.'
+  );
+};
+setInterval(() => {
+  if (!document.hidden && APP.desktop) readApp();
+}, 15 * 60e3);
 
-/* ---------- Réglages ---------- */
+/* ---------- Settings ---------- */
 function settings() {
-  readApp().then(() => { if (dlg.open) dlgRender?.(); });
-  liveDlg(() => `<h2>Réglages et sauvegarde</h2><label>Images des cartes<select data-p="img">${opt([['card', 'Dans la langue de la carte'], ['en', 'Toujours en anglais']], pref.img)}</select></label>
-  <label>Relief 3D au survol<select data-p="tilt">${opt([['1', 'Activé'], ['', 'Désactivé']], pref.tilt)}</select></label>
+  readApp().then(() => {
+    if (dlg.open) dlgRender?.();
+  });
+  liveDlg(
+    () => `<h2>Réglages et sauvegarde</h2><label>Images des cartes<select data-p="img">${opt(
+      [
+        ['card', 'Dans la langue de la carte'],
+        ['en', 'Toujours en anglais'],
+      ],
+      pref.img,
+    )}</select></label>
+  <label>Relief 3D au survol<select data-p="tilt">${opt(
+    [
+      ['1', 'Activé'],
+      ['', 'Désactivé'],
+    ],
+    pref.tilt,
+  )}</select></label>
   <h3>Prix</h3><p>Les prix viennent de Scryfall (Cardmarket, en euros).</p><button data-act="prices">Actualiser les prix</button>
-  <h3>Sauvegarde</h3><p>Une copie de la base est gardée chaque jour où tu la modifies${APP.donnees ? `, dans <code>${esc(APP.donnees)}</code>` : ''}. Tu peux aussi télécharger tout ici.</p><div class="row"><button data-act="backup">Télécharger une sauvegarde</button><button data-act="restore">Restaurer une sauvegarde</button><button data-act="csv">Exporter la collection en CSV ManaBox</button></div>
-  ${APP.reseau ? `<h3>Téléphone et tablette</h3>${APP.reseau.actif ? `<p>Ouvre ce lien sur un appareil connecté au même wifi. Il contient une clé : ne le partage pas.</p>${APP.reseau.liens.map(l => `<p class="row"><code>${esc(l)}</code><button data-act="copy-link" data-l="${esc(l)}">Copier</button></p>`).join('') || '<p>Aucun réseau détecté.</p>'}<button data-act="wifi-off">Couper l’accès</button>` : '<p>Consulte ta collection depuis un autre appareil du même wifi. L’accès se coupe quand tu fermes l’application.</p><button data-act="wifi-on">Autoriser l’accès par le wifi</button>'}` : ''}
-  ${APP.local ? `<h3>Version ${esc(APP.version)}</h3>${APP.bureau ? `<p>${esc(majTexte())}</p><div class="row">${APP.maj?.statut === 'dispo' ? '<button class="hot" data-act="maj-go">Mettre à jour</button>' : APP.maj?.statut === 'installeur' ? lien(APP.maj.page, 'Télécharger') : '<button data-act="maj-voir">Rechercher une mise à jour</button>'}</div>` : '<p>Lancée depuis le code source : mets-la à jour avec <code>git pull</code>.</p>'}` : ''}
-  <h3>Repartir de zéro</h3><button class="danger" data-act="wipe">Vider la collection</button>`);
+  <h3>Sauvegarde</h3><p>Une copie de la base est gardée chaque jour où tu la modifies${APP.dataDir ? `, dans <code>${esc(APP.dataDir)}</code>` : ''}. Tu peux aussi télécharger tout ici.</p><div class="row"><button data-act="backup">Télécharger une sauvegarde</button><button data-act="restore">Restaurer une sauvegarde</button><button data-act="csv">Exporter la collection en CSV ManaBox</button></div>
+  ${APP.network ? `<h3>Téléphone et tablette</h3>${APP.network.active ? `<p>Ouvre ce lien sur un appareil connecté au même wifi. Il contient une clé : ne le partage pas.</p>${APP.network.links.map(l => `<p class="row"><code>${esc(l)}</code><button data-act="copy-link" data-l="${esc(l)}">Copier</button></p>`).join('') || '<p>Aucun réseau détecté.</p>'}<button data-act="network-off">Couper l’accès</button>` : '<p>Consulte ta collection depuis un autre appareil du même wifi. L’accès se coupe quand tu fermes l’application.</p><button data-act="network-on">Autoriser l’accès par le wifi</button>'}` : ''}
+  ${APP.local ? `<h3>Version ${esc(APP.version)}</h3>${APP.desktop ? `<p>${esc(updateText())}</p><div class="row">${APP.update?.status === 'available' ? '<button class="hot" data-act="update-install">Mettre à jour</button>' : APP.update?.status === 'installer-required' ? link(APP.update.url, 'Télécharger') : '<button data-act="update-check">Rechercher une mise à jour</button>'}</div>` : '<p>Lancée depuis le code source : mets-la à jour avec <code>git pull</code>.</p>'}` : ''}
+  <h3>Repartir de zéro</h3><button class="danger" data-act="wipe">Vider la collection</button>`,
+  );
 }
 async function restore(file) {
   try {
-    const j = JSON.parse(await file.text()); if (j.app !== 'collection-magic' || !Array.isArray(j.items)) throw new Error('ce fichier n’est pas une sauvegarde de Collection Magic');
-    if (!await ask('Restaurer cette sauvegarde ?', `<p>Elle contient ${pl(sum(j.items, i => i.qty), 'carte')} et ${pl(j.decks.length, 'deck')}. Elle remplace tout ce qui est affiché aujourd’hui.</p>`, 'Restaurer', true)) return;
-    const P = {}; for (const t of ['locations', 'items', 'decks']) { const ids = new Set(j[t].map(r => r.id)); P[t] = { put: j[t], del: [...S[t].keys()].filter(k => !ids.has(k)) }; }
-    dlg.close(); apply(P, 'Sauvegarde restaurée'); sync();
-  } catch (e) { toast('Impossible de restaurer : ' + e.message, false, 9000); }
+    const j = JSON.parse(await file.text());
+    if (j.app !== 'collection-magic' || !Array.isArray(j.items))
+      throw new Error('ce fichier n’est pas une sauvegarde de Collection Magic');
+    if (
+      !(await ask(
+        'Restaurer cette sauvegarde ?',
+        `<p>Elle contient ${pl(
+          sum(j.items, i => i.qty),
+          'carte',
+        )} et ${pl(j.decks.length, 'deck')}. Elle remplace tout ce qui est affiché aujourd’hui.</p>`,
+        'Restaurer',
+        true,
+      ))
+    )
+      return;
+    for (const d of j.decks) if (d.format === 'libre') d.format = 'casual'; // key used by early backups
+    const P = {};
+    for (const t of ['locations', 'items', 'decks']) {
+      const ids = new Set(j[t].map(r => r.id));
+      P[t] = { put: j[t], del: [...S[t].keys()].filter(k => !ids.has(k)) };
+    }
+    dlg.close();
+    apply(P, 'Sauvegarde restaurée');
+    sync();
+  } catch (e) {
+    toast('Impossible de restaurer : ' + e.message, false, 9000);
+  }
 }
 
 /* ---------- Navigation ---------- */
-let page = 'cartes', deckId = '';
+let page = 'cards',
+  deckId = '';
 function route() {
   const h = decodeURIComponent(location.hash.slice(1));
-  if (h.startsWith('emplacement-')) return { page: 'cartes', loc: h.slice(12) };
+  if (h.startsWith('location-')) return { page: 'cards', loc: h.slice(9) };
   if (h.startsWith('deck-')) return { page: 'deck', id: h.slice(5) };
-  return { page: ['emplacements', 'decks', 'stats'].includes(h) ? h : 'cartes', loc: '' };
+  return { page: ['locations', 'decks', 'stats'].includes(h) ? h : 'cards', loc: '' };
 }
 function go() {
-  shown = 0; const r = route(), was = page + deckId; page = r.page; deckId = r.id || '';
-  if (page === 'cartes') { if (r.loc && F.loc !== r.loc) F = { ...F0, col: [], loc: r.loc, sort: F.sort }; else if (!r.loc) F.loc = ''; if (r.loc && !S.locations.has(r.loc)) F.loc = ''; }
-  if (was !== page + deckId) { sel.clear(); selMode = false; lastPick = null; } if (page === 'deck' && was !== page + deckId) { deckTab = 'deck'; B = null; }
-  render(); scrollTo(0, 0);
+  shown = 0;
+  const r = route(),
+    was = page + deckId;
+  page = r.page;
+  deckId = r.id || '';
+  if (page === 'cards') {
+    if (r.loc && F.loc !== r.loc) F = { ...F0, col: [], loc: r.loc, sort: F.sort };
+    else if (!r.loc) F.loc = '';
+    if (r.loc && !S.locations.has(r.loc)) F.loc = '';
+  }
+  if (was !== page + deckId) {
+    sel.clear();
+    selMode = false;
+    lastPick = null;
+  }
+  if (page === 'deck' && was !== page + deckId) {
+    deckTab = 'deck';
+    B = null;
+  }
+  render();
+  scrollTo(0, 0);
 }
 addEventListener('hashchange', go);
 function render(soft) {
-  kIdx = null; const y = scrollY;
-  $$('#nav a').forEach(a => { const p = a.hash.slice(1), on = p === page || (p === 'decks' && page === 'deck') || (p === 'emplacements' && page === 'cartes' && route().loc) || false; a.toggleAttribute('aria-current', on && !(p === 'cartes' && route().loc)); });
-  // Pendant la synchronisation, on ne redessine pas une page où l'utilisateur est en train de saisir.
-  if (soft && page === 'deck' && deckTab === 'construire' && syncing) return;
-  if (soft && page !== 'cartes' && /INPUT|SELECT|TEXTAREA/.test(document.activeElement?.tagName) && $('#main').contains(document.activeElement)) return;
-  if (soft && page === 'cartes' && document.activeElement?.tagName === 'SELECT') return;
-  if (page === 'cartes') pageCards(true); else if (page === 'emplacements') pageLocs(); else if (page === 'decks') pageDecks(); else if (page === 'deck') pageDeck(deckId); else pageStats();
-  drawBulk(); if (y) scrollTo(0, y); if (soft && dlg.open && dlgRender && !dlg.contains(document.activeElement?.closest('select,input'))) dlgRender();
+  kIdx = null;
+  const y = scrollY;
+  $$('#nav a').forEach(a => {
+    const p = a.hash.slice(1),
+      on =
+        p === page ||
+        (p === 'decks' && page === 'deck') ||
+        (p === 'locations' && page === 'cards' && route().loc) ||
+        false;
+    a.toggleAttribute('aria-current', on && !(p === 'cards' && route().loc));
+  });
+  // While syncing, never redraw a page the user is typing in.
+  if (soft && page === 'deck' && deckTab === 'build' && syncing) return;
+  if (
+    soft &&
+    page !== 'cards' &&
+    /INPUT|SELECT|TEXTAREA/.test(document.activeElement?.tagName) &&
+    $('#main').contains(document.activeElement)
+  )
+    return;
+  if (soft && page === 'cards' && document.activeElement?.tagName === 'SELECT') return;
+  if (page === 'cards') pageCards(true);
+  else if (page === 'locations') pageLocs();
+  else if (page === 'decks') pageDecks();
+  else if (page === 'deck') pageDeck(deckId);
+  else pageStats();
+  drawBulk();
+  if (y) scrollTo(0, y);
+  if (soft && dlg.open && dlgRender && !dlg.contains(document.activeElement?.closest('select,input'))) dlgRender();
 }
 const unitOn = u => u.ids.every(x => sel.has(x));
 function pickUnit(el, e) {
-  const n = units.findIndex(u => u.key === el.closest('[data-g]').dataset.g); if (n < 0) return; const on = !unitOn(units[n]);
-  const [a, b] = e.shiftKey && lastPick != null ? [Math.min(n, lastPick), Math.max(n, lastPick)] : [n, n]; lastPick = n;
-  for (const u of units.slice(a, b + 1)) u.ids.forEach(x => on ? sel.add(x) : sel.delete(x)); paint();
+  const n = units.findIndex(u => u.key === el.closest('[data-g]').dataset.g);
+  if (n < 0) return;
+  const on = !unitOn(units[n]);
+  const [a, b] = e.shiftKey && lastPick != null ? [Math.min(n, lastPick), Math.max(n, lastPick)] : [n, n];
+  lastPick = n;
+  for (const u of units.slice(a, b + 1)) u.ids.forEach(x => (on ? sel.add(x) : sel.delete(x)));
+  paint();
 }
 function paint() {
   const m = new Map(units.map(u => [u.key, u]));
-  $$('#main [data-g]').forEach(x => { const u = m.get(x.dataset.g); if (!u) return; const p = unitOn(u); x.classList.toggle('on', p); const c = $('input[type=checkbox]', x); if (c) c.checked = p; }); drawBulk();
+  $$('#main [data-g]').forEach(x => {
+    const u = m.get(x.dataset.g);
+    if (!u) return;
+    const p = unitOn(u);
+    x.classList.toggle('on', p);
+    const c = $('input[type=checkbox]', x);
+    if (c) c.checked = p;
+  });
+  drawBulk();
 }
 
 const ACT = {
-  undo: doUndo, close: () => dlg.close(), retry: () => sync(), import: () => { $('#file').dataset.mode = 'csv'; $('#file').accept = '.csv,text/csv'; $('#file').click(); }, settings, 'add-card': addDlg,
-  card: (el, e) => { if (selMode || sel.size) return pickUnit(el, e); cardDlg(groups.find(g => g.key === el.closest('[data-g]').dataset.g).rep); }, 'card-i': el => cardDlg(S.items.get(el.closest('[data-i]').dataset.i)), pick: pickUnit, 'pick-sec': el => { const ks = new Set($$('[data-g]', el.closest('.sec')).map(x => x.dataset.g)), us = units.filter(u => ks.has(u.key)), on = !us.every(unitOn); us.forEach(u => u.ids.forEach(x => on ? sel.add(x) : sel.delete(x))); paint(); },
-  color: el => { const k = el.dataset.k; F.col = F.col.includes(k) ? F.col.filter(x => x !== k) : [...F.col, k]; shown = 0; render(); }, clear: () => { F = { ...F0, col: [], loc: F.loc, q: F.q, sort: F.sort }; render(); }, filters: () => { pref.filt = $('#filters').toggleAttribute('data-shut') ? 0 : 1; savePref(); },
-  selmode: () => { selMode = !selMode; if (!selMode) sel.clear(); render(); }, 'sel-none': () => { selMode = false; sel.clear(); render(); }, 'sel-all': () => { units.forEach(u => u.ids.forEach(x => sel.add(x))); paint(); },
-  'b-move': () => bulkMove(chosen()), 'b-del': () => bulkDel(chosen()), 'b-edit': () => bulkEdit(chosen()), 'b-deck': () => addToDeck(chosen()), 'b-csv': () => download(`cartes-${today()}.csv`, toCSV(chosen()), 'text/csv'),
-  flip: () => { face ^= 1; dlgRender(); }, 'one-deck': el => addToDeck([S.items.get(el.dataset.id)]),
-  inc: el => { const i = S.items.get(el.closest('[data-i]').dataset.i); apply({ items: { put: [{ ...i, qty: i.qty + 1 }] } }); }, dec: el => { const m = merger(), i = el.closest('[data-i]').dataset.i, q = S.items.get(i).qty; m.take(i, 1); apply(m.patch, q === 1 ? 'Dernier exemplaire retiré' : ''); },
-  rm: el => { const i = S.items.get(el.closest('[data-i]').dataset.i); apply({ items: { del: [i.id] } }, `${pl(i.qty, 'exemplaire')} ${i.qty > 1 ? 'supprimés' : 'supprimé'}`); }, part: el => bulkMove([S.items.get(el.closest('[data-i]').dataset.i)]),
-  'add-it': el => {
-    const c = found[+el.dataset.n], P = {}; let loc = $('#a-loc').value; if (loc === '+') { const l = newLoc('Ma collection'); P.locations = { put: [l] }; loc = l.id; }
-    const lang = $('#a-lang').value, qty = Math.max(1, parseInt($('#a-qty').value, 10) || 1), foil = $('#a-foil').value; pref.aloc = loc; pref.alang = lang; savePref();
-    const m = merger(); store([cards.get(c.id) ? { ...c, tr: { ...cards.get(c.id).tr, ...c.tr } } : c]).catch(() => { });
-    m.add({ loc, sid: c.id, mbid: null, name: c.n, setc: c.set.toUpperCase(), setn: c.sn, num: c.num, foil, rarity: c.r, price: (foil === 'normal' ? c.eur : c.eurf) ?? null, cur: 'EUR', cond: $('#a-cond').value, lang, misprint: 0, altered: 0, signed: 0, proxy: 0, added: new Date().toISOString() }, qty);
-    apply({ ...P, ...m.patch }, `${qty} × ${c.n} dans ${locName(loc)}`); if (P.locations) $('#a-loc').innerHTML = locOpts(loc); sync();
+  undo: doUndo,
+  close: () => dlg.close(),
+  retry: () => sync(),
+  import: () => {
+    $('#file').dataset.mode = 'csv';
+    $('#file').accept = '.csv,text/csv';
+    $('#file').click();
   },
-  'imp-mode': el => { imp.mode = el.value; dlgRender(); }, 'imp-on': el => { imp.bins[+el.dataset.n].on = el.checked; dlgRender(); },
-  'imp-go': () => { const p = importPlan(); dlg.close(); apply(p.patch, `Import terminé : ${N(p.plus)} en plus, ${N(p.minus)} en moins`); if (page !== 'emplacements') location.hash = '#cartes'; sync(); },
-  'new-loc': async () => { const r = await ask('Nouvel emplacement', '<label>Nom<input name="name" required maxlength="80" placeholder="Boîte rouge"></label><label>Note<input name="note" maxlength="200"></label>', 'Créer'); if (r?.name.trim()) apply({ locations: { put: [{ ...newLoc(r.name.trim()), note: r.note.trim() || null }] } }, 'Emplacement créé'); }, 'edit-loc': el => editLoc(el.dataset.id),
-  'deck-from': el => newDeck(el.dataset.id), 'new-deck': () => newDeck(), tab: el => { deckTab = el.dataset.k; sel.clear(); selMode = false; shown = 0; render(); }, dview: el => { pref.dview = el.dataset.k; savePref(); shown = 0; render(); },
-  'dk-move': deckMove, 'dk-zone': deckZone, 'dk-copy': () => copy(deckText({ cards: deckChosen() })), 'dk-off': () => { const d = S.decks.get(deckId), n = sum(deckChosen(), c => c.q), cs = d.cards.filter(c => !sel.has(cid(c))); sel.clear(); setDeck(d, cs, `${pl(n, 'carte')} ${n > 1 ? 'retirées' : 'retirée'} de la liste du deck`); },
-  'b-tog': el => setBuild(el, n => n ? 0 : 1), 'b-inc': el => setBuild(el, n => n + 1), 'b-dec': el => setBuild(el, n => n - 1), 'b-see': el => cardDlg(bGroups.find(g => g.key === el.closest('[data-b]').dataset.b).rep), 'b-col': el => { const k = el.dataset.k; B.col = B.col.includes(k) ? B.col.filter(x => x !== k) : [...B.col, k]; shown = 0; render(); }, 'b-id': () => { B.id = !B.id; shown = 0; render(); },
-  start: el => { const i = S.items.get(el.dataset.id), d = mkDeck(title(i), 'commander', [{ k: keyOf(i), n: i.name, q: 1, z: 'cmd' }]); apply({ decks: { put: [d] } }, 'Deck créé'); location.hash = '#deck-' + d.id; },
-  'd-inc': el => { const x = el.closest('.dl').dataset, d = S.decks.get(deckId); setDeck(d, editCard(d, x.k, x.z, c => c.q++)); }, 'd-dec': el => { const x = el.closest('.dl').dataset, d = S.decks.get(deckId), one = d.cards.find(c => c.k === x.k && c.z === x.z).q === 1; setDeck(d, editCard(d, x.k, x.z, c => c.q--), one ? 'Carte retirée du deck' : ''); },
-  'set-cmd': el => { const d = S.decks.get(deckId), cs = d.cards.map(c => ({ ...c })), c = cs.find(x => x.k === el.dataset.k && x.z !== 'cmd'); c.q--; cs.push({ k: c.k, n: c.n, q: 1, z: 'cmd' }); setDeck(d, cs.filter(x => x.q > 0), 'Commandant choisi'); },
-  'd-card': (el, e) => { if ((selMode || sel.size) && el.closest('[data-g]')) return pickUnit(el, e); const k = el.closest('[data-k]').dataset.k, o = ownedK(k)[0], i = infoK(k); if (o) return cardDlg(o); if (i) { dlgRender = null; openDlg(`<div class="sheet"><div class="big"><div class="face">${i.img ? `<img src="${esc(i.img)}" alt="">` : ''}</div></div><div><h2>${esc(i.tr?.fr?.n || i.n)}</h2><p>${pips(i.mc)} ${esc(i.t)}</p><p class="txt">${esc(i.x)}</p><p class="sub">Tu ne possèdes pas cette carte.${i.eur != null ? ` Environ ${E(i.eur)}.` : ''}</p></div></div>`, 'wide'); } },
-  'd-edit': async () => { const d = S.decks.get(deckId), r = await ask('Réglages du deck', `<label>Nom<input name="name" required maxlength="80" value="${esc(d.name)}"></label><label>Format<select name="format">${opt(FORMATS, d.format)}</select></label><label>Rangé dans<select name="loc">${locOpts(d.loc || '', [['', 'Pas encore rangé']])}</select></label>`, 'Enregistrer'); if (r) apply({ decks: { put: [{ ...d, name: r.name.trim() || d.name, format: r.format, loc: r.loc || null }] } }, 'Deck enregistré'); },
-  'd-del': async () => { const d = S.decks.get(deckId); if (await ask(`Supprimer le deck « ${d.name} » ?`, '<p>Seule la liste disparaît, tes cartes restent dans la collection.</p>', 'Supprimer', true)) { apply({ decks: { del: [d.id] } }, 'Deck supprimé'); location.hash = '#decks'; } },
-  'd-copy': () => copy(deckText(S.decks.get(deckId))), 'd-paste': async () => { const r = await ask('Coller une liste', '<p>Les cartes s’ajoutent au deck.</p><label>Liste<textarea name="list" rows="10" required></textarea></label>', 'Ajouter'); if (!r) return; const o = S.decks.get(deckId), d = { ...o, cards: o.cards.map(c => ({ ...c })) }, lost = await mergeList(d, r.list); apply({ decks: { put: [d] } }, lost.length ? 'Introuvables : ' + lost.join(', ') : 'Liste ajoutée'); },
-  'd-copymiss': () => { const d = S.decks.get(deckId); copy([...allocate(d)].filter(([, a]) => a.miss).map(([k, a]) => `${a.miss} ${d.cards.find(c => c.k === k).n}`).join('\n')); }, 'd-pickall': () => { $$('[data-pick]').forEach(c => { c.checked = true; }); ticked(); },
-  'd-picked': () => { const d = S.decks.get(deckId), l = $$('[data-pick]:checked').map(c => c.dataset.pick.split('|')); if (!l.length) return toast('Coche d’abord les cartes sorties'); const P = {}; let loc = d.loc; if (!loc) { const n = newLoc(d.name); loc = n.id; P.locations = { put: [n] }; P.decks = { put: [{ ...d, loc }] }; } const m = merger(); let n = 0; l.forEach(([id, q]) => { const i = S.items.get(id); m.take(id, +q); m.add({ ...i, loc }, +q); n += +q; }); delete ticks[d.id]; saveTicks(); apply({ ...P, ...m.patch }, `${pl(n, 'carte')} ${n > 1 ? 'rangées' : 'rangée'} dans ${P.locations?.put[0].name ?? locName(loc)}`); },
-  prices: () => { dlg.close(); sync(true); },
-  'maj-go': async () => { APP.maj = { ...APP.maj, statut: 'installation' }; majVue = ''; if (dlg.open) dlg.close(); drawMaj(); try { await chain; await api('/api/maj', { action: 'installer' }); } catch (e) { toast('Mise à jour impossible : ' + e.message, false, 9000); await readApp(); } },
-  'maj-tard': () => { majVue = APP.maj?.version; drawMaj(); }, 'maj-voir': async el => { el.disabled = true; try { APP = await api('/api/maj', { action: 'chercher' }); } catch (e) { toast(e.message); } majVue = ''; drawMaj(); dlgRender?.(); },
-  'wifi-on': async () => { try { APP = await api('/api/reseau', { actif: true }); } catch (e) { toast('Impossible d’ouvrir l’accès : ' + e.message); } dlgRender?.(); }, 'wifi-off': async () => { APP = await api('/api/reseau', { actif: false }); dlgRender?.(); }, 'copy-link': el => copy(el.dataset.l), backup: () => download(`collection-magic-${today()}.json`, JSON.stringify({ app: 'collection-magic', le: new Date().toISOString(), locations: [...S.locations.values()], items: items().map(({ _hit, ...i }) => i), decks: [...S.decks.values()] }), 'application/json'), csv: () => download(`collection-${today()}.csv`, toCSV(items()), 'text/csv'),
-  restore: () => { $('#file').dataset.mode = 'json'; $('#file').accept = '.json,application/json'; $('#file').click(); },
-  wipe: async () => { if (await ask('Vider toute la collection ?', `<p>${pl(sum(items(), i => i.qty), 'carte')} et ${pl(S.locations.size, 'emplacement')} seront supprimés. Tes decks restent, sans leurs cartes rangées.</p>`, 'Tout vider', true)) { dlg.close(); apply({ items: { del: [...S.items.keys()] }, locations: { del: [...S.locations.keys()] }, decks: { put: [...S.decks.values()].map(d => ({ ...d, loc: null })) } }, 'Collection vidée'); } },
+  settings,
+  'add-card': addDlg,
+  card: (el, e) => {
+    if (selMode || sel.size) return pickUnit(el, e);
+    cardDlg(groups.find(g => g.key === el.closest('[data-g]').dataset.g).rep);
+  },
+  'card-i': el => cardDlg(S.items.get(el.closest('[data-i]').dataset.i)),
+  pick: pickUnit,
+  'pick-sec': el => {
+    const ks = new Set($$('[data-g]', el.closest('.sec')).map(x => x.dataset.g)),
+      us = units.filter(u => ks.has(u.key)),
+      on = !us.every(unitOn);
+    us.forEach(u => u.ids.forEach(x => (on ? sel.add(x) : sel.delete(x))));
+    paint();
+  },
+  color: el => {
+    const k = el.dataset.k;
+    F.col = F.col.includes(k) ? F.col.filter(x => x !== k) : [...F.col, k];
+    shown = 0;
+    render();
+  },
+  clear: () => {
+    F = { ...F0, col: [], loc: F.loc, q: F.q, sort: F.sort };
+    render();
+  },
+  filters: () => {
+    pref.filt = $('#filters').toggleAttribute('data-shut') ? 0 : 1;
+    savePref();
+  },
+  selmode: () => {
+    selMode = !selMode;
+    if (!selMode) sel.clear();
+    render();
+  },
+  'sel-none': () => {
+    selMode = false;
+    sel.clear();
+    render();
+  },
+  'sel-all': () => {
+    units.forEach(u => u.ids.forEach(x => sel.add(x)));
+    paint();
+  },
+  'b-move': () => bulkMove(chosen()),
+  'b-del': () => bulkDel(chosen()),
+  'b-edit': () => bulkEdit(chosen()),
+  'b-deck': () => addToDeck(chosen()),
+  'b-csv': () => download(`cartes-${today()}.csv`, toCSV(chosen()), 'text/csv'),
+  flip: () => {
+    face ^= 1;
+    dlgRender();
+  },
+  'one-deck': el => addToDeck([S.items.get(el.dataset.id)]),
+  inc: el => {
+    const i = S.items.get(el.closest('[data-i]').dataset.i);
+    apply({ items: { put: [{ ...i, qty: i.qty + 1 }] } });
+  },
+  dec: el => {
+    const m = merger(),
+      i = el.closest('[data-i]').dataset.i,
+      q = S.items.get(i).qty;
+    m.take(i, 1);
+    apply(m.patch, q === 1 ? 'Dernier exemplaire retiré' : '');
+  },
+  rm: el => {
+    const i = S.items.get(el.closest('[data-i]').dataset.i);
+    apply({ items: { del: [i.id] } }, `${pl(i.qty, 'exemplaire')} ${i.qty > 1 ? 'supprimés' : 'supprimé'}`);
+  },
+  part: el => bulkMove([S.items.get(el.closest('[data-i]').dataset.i)]),
+  'add-it': el => {
+    const c = found[+el.dataset.n],
+      P = {};
+    let loc = $('#a-loc').value;
+    if (loc === '+') {
+      const l = newLoc('Ma collection');
+      P.locations = { put: [l] };
+      loc = l.id;
+    }
+    const lang = $('#a-lang').value,
+      qty = Math.max(1, parseInt($('#a-qty').value, 10) || 1),
+      foil = $('#a-foil').value;
+    pref.aloc = loc;
+    pref.alang = lang;
+    savePref();
+    const m = merger();
+    store([cards.get(c.id) ? { ...c, tr: { ...cards.get(c.id).tr, ...c.tr } } : c]).catch(() => {});
+    m.add(
+      {
+        loc,
+        sid: c.id,
+        mbid: null,
+        name: c.n,
+        setc: c.set.toUpperCase(),
+        setn: c.sn,
+        num: c.num,
+        foil,
+        rarity: c.r,
+        price: (foil === 'normal' ? c.eur : c.eurf) ?? null,
+        cur: 'EUR',
+        cond: $('#a-cond').value,
+        lang,
+        misprint: 0,
+        altered: 0,
+        signed: 0,
+        proxy: 0,
+        added: new Date().toISOString(),
+      },
+      qty,
+    );
+    apply({ ...P, ...m.patch }, `${qty} × ${c.n} dans ${locName(loc)}`);
+    if (P.locations) $('#a-loc').innerHTML = locOpts(loc);
+    sync();
+  },
+  'imp-mode': el => {
+    imp.mode = el.value;
+    dlgRender();
+  },
+  'imp-on': el => {
+    imp.bins[+el.dataset.n].on = el.checked;
+    dlgRender();
+  },
+  'imp-go': () => {
+    const p = importPlan();
+    dlg.close();
+    apply(p.patch, `Import terminé : ${N(p.plus)} en plus, ${N(p.minus)} en moins`);
+    if (page !== 'locations') location.hash = '#cards';
+    sync();
+  },
+  'new-loc': async () => {
+    const r = await ask(
+      'Nouvel emplacement',
+      '<label>Nom<input name="name" required maxlength="80" placeholder="Boîte rouge"></label><label>Note<input name="note" maxlength="200"></label>',
+      'Créer',
+    );
+    if (r?.name.trim())
+      apply({ locations: { put: [{ ...newLoc(r.name.trim()), note: r.note.trim() || null }] } }, 'Emplacement créé');
+  },
+  'edit-loc': el => editLoc(el.dataset.id),
+  'deck-from': el => newDeck(el.dataset.id),
+  'new-deck': () => newDeck(),
+  tab: el => {
+    deckTab = el.dataset.k;
+    sel.clear();
+    selMode = false;
+    shown = 0;
+    render();
+  },
+  dview: el => {
+    pref.dview = el.dataset.k;
+    savePref();
+    shown = 0;
+    render();
+  },
+  'dk-move': deckMove,
+  'dk-zone': deckZone,
+  'dk-copy': () => copy(deckText({ cards: deckChosen() })),
+  'dk-off': () => {
+    const d = S.decks.get(deckId),
+      n = sum(deckChosen(), c => c.q),
+      cs = d.cards.filter(c => !sel.has(cid(c)));
+    sel.clear();
+    setDeck(d, cs, `${pl(n, 'carte')} ${n > 1 ? 'retirées' : 'retirée'} de la liste du deck`);
+  },
+  'b-tog': el => setBuild(el, n => (n ? 0 : 1)),
+  'b-inc': el => setBuild(el, n => n + 1),
+  'b-dec': el => setBuild(el, n => n - 1),
+  'b-see': el => cardDlg(bGroups.find(g => g.key === el.closest('[data-b]').dataset.b).rep),
+  'b-col': el => {
+    const k = el.dataset.k;
+    B.col = B.col.includes(k) ? B.col.filter(x => x !== k) : [...B.col, k];
+    shown = 0;
+    render();
+  },
+  'b-id': () => {
+    B.id = !B.id;
+    shown = 0;
+    render();
+  },
+  start: el => {
+    const i = S.items.get(el.dataset.id),
+      d = mkDeck(title(i), 'commander', [{ k: keyOf(i), n: i.name, q: 1, z: 'cmd' }]);
+    apply({ decks: { put: [d] } }, 'Deck créé');
+    location.hash = '#deck-' + d.id;
+  },
+  'd-inc': el => {
+    const x = el.closest('.dl').dataset,
+      d = S.decks.get(deckId);
+    setDeck(
+      d,
+      editCard(d, x.k, x.z, c => c.q++),
+    );
+  },
+  'd-dec': el => {
+    const x = el.closest('.dl').dataset,
+      d = S.decks.get(deckId),
+      one = d.cards.find(c => c.k === x.k && c.z === x.z).q === 1;
+    setDeck(
+      d,
+      editCard(d, x.k, x.z, c => c.q--),
+      one ? 'Carte retirée du deck' : '',
+    );
+  },
+  'set-cmd': el => {
+    const d = S.decks.get(deckId),
+      cs = d.cards.map(c => ({ ...c })),
+      c = cs.find(x => x.k === el.dataset.k && x.z !== 'cmd');
+    c.q--;
+    cs.push({ k: c.k, n: c.n, q: 1, z: 'cmd' });
+    setDeck(
+      d,
+      cs.filter(x => x.q > 0),
+      'Commandant choisi',
+    );
+  },
+  'd-card': (el, e) => {
+    if ((selMode || sel.size) && el.closest('[data-g]')) return pickUnit(el, e);
+    const k = el.closest('[data-k]').dataset.k,
+      o = ownedK(k)[0],
+      i = infoK(k);
+    if (o) return cardDlg(o);
+    if (i) {
+      dlgRender = null;
+      openDlg(
+        `<div class="sheet"><div class="big"><div class="face">${i.img ? `<img src="${esc(i.img)}" alt="">` : ''}</div></div><div><h2>${esc(i.tr?.fr?.n || i.n)}</h2><p>${pips(i.mc)} ${esc(i.t)}</p><p class="txt">${esc(i.x)}</p><p class="sub">Tu ne possèdes pas cette carte.${i.eur != null ? ` Environ ${E(i.eur)}.` : ''}</p></div></div>`,
+        'wide',
+      );
+    }
+  },
+  'd-edit': async () => {
+    const d = S.decks.get(deckId),
+      r = await ask(
+        'Réglages du deck',
+        `<label>Nom<input name="name" required maxlength="80" value="${esc(d.name)}"></label><label>Format<select name="format">${opt(FORMATS, d.format)}</select></label><label>Rangé dans<select name="loc">${locOpts(d.loc || '', [['', 'Pas encore rangé']])}</select></label>`,
+        'Enregistrer',
+      );
+    if (r)
+      apply(
+        { decks: { put: [{ ...d, name: r.name.trim() || d.name, format: r.format, loc: r.loc || null }] } },
+        'Deck enregistré',
+      );
+  },
+  'd-del': async () => {
+    const d = S.decks.get(deckId);
+    if (
+      await ask(
+        `Supprimer le deck « ${d.name} » ?`,
+        '<p>Seule la liste disparaît, tes cartes restent dans la collection.</p>',
+        'Supprimer',
+        true,
+      )
+    ) {
+      apply({ decks: { del: [d.id] } }, 'Deck supprimé');
+      location.hash = '#decks';
+    }
+  },
+  'd-copy': () => copy(deckText(S.decks.get(deckId))),
+  'd-paste': async () => {
+    const r = await ask(
+      'Coller une liste',
+      '<p>Les cartes s’ajoutent au deck.</p><label>Liste<textarea name="list" rows="10" required></textarea></label>',
+      'Ajouter',
+    );
+    if (!r) return;
+    const o = S.decks.get(deckId),
+      d = { ...o, cards: o.cards.map(c => ({ ...c })) },
+      lost = await mergeList(d, r.list);
+    apply({ decks: { put: [d] } }, lost.length ? 'Introuvables : ' + lost.join(', ') : 'Liste ajoutée');
+  },
+  'd-copymiss': () => {
+    const d = S.decks.get(deckId);
+    copy(
+      [...allocate(d)]
+        .filter(([, a]) => a.miss)
+        .map(([k, a]) => `${a.miss} ${d.cards.find(c => c.k === k).n}`)
+        .join('\n'),
+    );
+  },
+  'd-pickall': () => {
+    $$('[data-pick]').forEach(c => {
+      c.checked = true;
+    });
+    ticked();
+  },
+  'd-picked': () => {
+    const d = S.decks.get(deckId),
+      l = $$('[data-pick]:checked').map(c => c.dataset.pick.split('|'));
+    if (!l.length) return toast('Coche d’abord les cartes sorties');
+    const P = {};
+    let loc = d.loc;
+    if (!loc) {
+      const n = newLoc(d.name);
+      loc = n.id;
+      P.locations = { put: [n] };
+      P.decks = { put: [{ ...d, loc }] };
+    }
+    const m = merger();
+    let n = 0;
+    l.forEach(([id, q]) => {
+      const i = S.items.get(id);
+      m.take(id, +q);
+      m.add({ ...i, loc }, +q);
+      n += +q;
+    });
+    delete ticks[d.id];
+    saveTicks();
+    apply(
+      { ...P, ...m.patch },
+      `${pl(n, 'carte')} ${n > 1 ? 'rangées' : 'rangée'} dans ${P.locations?.put[0].name ?? locName(loc)}`,
+    );
+  },
+  prices: () => {
+    dlg.close();
+    sync(true);
+  },
+  'update-install': async () => {
+    APP.update = { ...APP.update, status: 'installing' };
+    dismissed = '';
+    if (dlg.open) dlg.close();
+    drawUpdate();
+    try {
+      await chain;
+      await api('/api/update', { action: 'install' });
+    } catch (e) {
+      toast('Mise à jour impossible : ' + e.message, false, 9000);
+      await readApp();
+    }
+  },
+  'update-dismiss': () => {
+    dismissed = APP.update?.version;
+    drawUpdate();
+  },
+  'update-check': async el => {
+    el.disabled = true;
+    try {
+      APP = await api('/api/update', { action: 'check' });
+    } catch (e) {
+      toast(e.message);
+    }
+    dismissed = '';
+    drawUpdate();
+    dlgRender?.();
+  },
+  'network-on': async () => {
+    try {
+      APP = await api('/api/network', { active: true });
+    } catch (e) {
+      toast('Impossible d’ouvrir l’accès : ' + e.message);
+    }
+    dlgRender?.();
+  },
+  'network-off': async () => {
+    APP = await api('/api/network', { active: false });
+    dlgRender?.();
+  },
+  'copy-link': el => copy(el.dataset.l),
+  backup: () =>
+    download(
+      `collection-magic-${today()}.json`,
+      JSON.stringify({
+        app: 'collection-magic',
+        date: new Date().toISOString(),
+        locations: [...S.locations.values()],
+        items: items().map(({ _hit, ...i }) => i),
+        decks: [...S.decks.values()],
+      }),
+      'application/json',
+    ),
+  csv: () => download(`collection-${today()}.csv`, toCSV(items()), 'text/csv'),
+  restore: () => {
+    $('#file').dataset.mode = 'json';
+    $('#file').accept = '.json,application/json';
+    $('#file').click();
+  },
+  wipe: async () => {
+    if (
+      await ask(
+        'Vider toute la collection ?',
+        `<p>${pl(
+          sum(items(), i => i.qty),
+          'carte',
+        )} et ${pl(S.locations.size, 'emplacement')} seront supprimés. Tes decks restent, sans leurs cartes rangées.</p>`,
+        'Tout vider',
+        true,
+      )
+    ) {
+      dlg.close();
+      apply(
+        {
+          items: { del: [...S.items.keys()] },
+          locations: { del: [...S.locations.keys()] },
+          decks: { put: [...S.decks.values()].map(d => ({ ...d, loc: null })) },
+        },
+        'Collection vidée',
+      );
+    }
+  },
 };
-document.addEventListener('click', e => { const el = e.target.closest('[data-act]'); if (el) ACT[el.dataset.act]?.(el, e); });
+document.addEventListener('click', e => {
+  const el = e.target.closest('[data-act]');
+  if (el) ACT[el.dataset.act]?.(el, e);
+});
 document.addEventListener('change', e => {
-  const el = e.target, D = el.dataset;
-  if (D.f) { if (D.f === 'loc') { location.hash = el.value ? '#emplacement-' + el.value : '#cartes'; return; } F[D.f] = el.value; shown = 0; el.blur(); render(); }
-  else if (D.pick) ticked();
-  else if (D.bF) { B[D.bF] = el.value; shown = 0; el.blur(); render(); }
-  else if (D.p) { pref[D.p] = el.value; savePref(); shown = 0; el.blur(); render(); if (dlgRender) dlgRender(); }
-  else if (D.e) { const m = merger(); m.change(el.closest('[data-i]').dataset.i, { [D.e]: el.value }); el.blur(); apply(m.patch, 'Carte modifiée'); if (D.e === 'lang') sync(); }
-  else if (D.imp) { imp.bins[+D.imp].to = el.value; el.blur(); dlgRender(); }
-  else if ('dz' in D) { const x = el.closest('.dl').dataset, d = S.decks.get(deckId); el.blur(); setDeck(d, editCard(d, x.k, x.z, (c, cs) => { const o = cs.find(y => y.k === c.k && y.z === el.value); if (o) { o.q += c.q; c.q = 0; } else c.z = el.value; })); }
-  else if (el.name === 'n' || el.name === 'k') $(`[name=rule][value=${el.name === 'n' ? 'n' : 'keep'}]`, el.form).checked = true;
-  else if (el.id === 'file') { const l = [...el.files], json = D.mode === 'json'; el.value = ''; if (l.length) json ? restore(l[0]) : readFiles(l); }
+  const el = e.target,
+    D = el.dataset;
+  if (D.f) {
+    if (D.f === 'loc') {
+      location.hash = el.value ? '#location-' + el.value : '#cards';
+      return;
+    }
+    F[D.f] = el.value;
+    shown = 0;
+    el.blur();
+    render();
+  } else if (D.pick) ticked();
+  else if (D.bF) {
+    B[D.bF] = el.value;
+    shown = 0;
+    el.blur();
+    render();
+  } else if (D.p) {
+    pref[D.p] = el.value;
+    savePref();
+    shown = 0;
+    el.blur();
+    render();
+    if (dlgRender) dlgRender();
+  } else if (D.e) {
+    const m = merger();
+    m.change(el.closest('[data-i]').dataset.i, { [D.e]: el.value });
+    el.blur();
+    apply(m.patch, 'Carte modifiée');
+    if (D.e === 'lang') sync();
+  } else if (D.imp) {
+    imp.bins[+D.imp].to = el.value;
+    el.blur();
+    dlgRender();
+  } else if ('dz' in D) {
+    const x = el.closest('.dl').dataset,
+      d = S.decks.get(deckId);
+    el.blur();
+    setDeck(
+      d,
+      editCard(d, x.k, x.z, (c, cs) => {
+        const o = cs.find(y => y.k === c.k && y.z === el.value);
+        if (o) {
+          o.q += c.q;
+          c.q = 0;
+        } else c.z = el.value;
+      }),
+    );
+  } else if (el.name === 'n' || el.name === 'k')
+    $(`[name=rule][value=${el.name === 'n' ? 'n' : 'keep'}]`, el.form).checked = true;
+  else if (el.id === 'file') {
+    const l = [...el.files],
+      json = D.mode === 'json';
+    el.value = '';
+    if (l.length) json ? restore(l[0]) : readFiles(l);
+  }
 });
 let qt;
 document.addEventListener('input', e => {
-  if (e.target.id === 'q') { clearTimeout(qt); qt = setTimeout(() => { F.q = $('#q')?.value ?? ''; shown = 0; render(); scrollTo(0, 0); }, 140); }
-  if (e.target.id === 'b-q') { clearTimeout(qt); qt = setTimeout(() => { B.q = $('#b-q')?.value ?? ''; shown = 0; render(); }, 160); }
-  if (e.target.id === 'd-q') { const v = norm(e.target.value); $('#own').innerHTML = v.length < 2 ? '' : [...groupBy(items().filter(i => !isToken(i) && norm(title(i) + ' ' + i.name).includes(v)), keyOf).values()].slice(0, 12).map(g => `<option value="${esc(title(g[0]))}">${N(sum(g, i => i.qty))} dans la collection</option>`).join(''); }
+  if (e.target.id === 'q') {
+    clearTimeout(qt);
+    qt = setTimeout(() => {
+      F.q = $('#q')?.value ?? '';
+      shown = 0;
+      render();
+      scrollTo(0, 0);
+    }, 140);
+  }
+  if (e.target.id === 'b-q') {
+    clearTimeout(qt);
+    qt = setTimeout(() => {
+      B.q = $('#b-q')?.value ?? '';
+      shown = 0;
+      render();
+    }, 160);
+  }
+  if (e.target.id === 'd-q') {
+    const v = norm(e.target.value);
+    $('#own').innerHTML =
+      v.length < 2
+        ? ''
+        : [
+            ...groupBy(
+              items().filter(i => !isToken(i) && norm(title(i) + ' ' + i.name).includes(v)),
+              keyOf,
+            ).values(),
+          ]
+            .slice(0, 12)
+            .map(g => `<option value="${esc(title(g[0]))}">${N(sum(g, i => i.qty))} dans la collection</option>`)
+            .join('');
+  }
 });
 document.addEventListener('submit', async e => {
   if (e.target.id === 'find') {
-    e.preventDefault(); const box = $('#res'); box.innerHTML = '<p>Recherche…</p>';
-    try { found = await findCards($('#find-q').value); box.innerHTML = found.length ? `<div class="grid small">${found.map((c, n) => `<article class="card"><button class="face" data-act="add-it" data-n="${n}" aria-label="Ajouter ${esc(c.n)}, ${esc(c.sn)}"><span class="ph" data-c="${bucketC(c)}"><b>${esc(c.n)}</b></span>${c.img ? `<img src="${esc(c.img)}" alt="" loading="lazy">` : ''}</button><b class="nm">${esc(c.sn)}</b><small>n° ${esc(c.num)}${c.eur != null ? ', ' + E(c.eur) : ''}</small></article>`).join('')}</div>` : '<p>Aucune carte trouvée. Vérifie l’orthographe ou essaie le nom anglais.</p>'; }
-    catch { box.innerHTML = '<p>Scryfall est injoignable pour le moment. Réessaie dans un instant.</p>'; }
+    e.preventDefault();
+    const box = $('#res');
+    box.innerHTML = '<p>Recherche…</p>';
+    try {
+      found = await findCards($('#find-q').value);
+      box.innerHTML = found.length
+        ? `<div class="grid small">${found.map((c, n) => `<article class="card"><button class="face" data-act="add-it" data-n="${n}" aria-label="Ajouter ${esc(c.n)}, ${esc(c.sn)}"><span class="ph" data-c="${bucketC(c)}"><b>${esc(c.n)}</b></span>${c.img ? `<img src="${esc(c.img)}" alt="" loading="lazy">` : ''}</button><b class="nm">${esc(c.sn)}</b><small>n° ${esc(c.num)}${c.eur != null ? ', ' + E(c.eur) : ''}</small></article>`).join('')}</div>`
+        : '<p>Aucune carte trouvée. Vérifie l’orthographe ou essaie le nom anglais.</p>';
+    } catch {
+      box.innerHTML = '<p>Scryfall est injoignable pour le moment. Réessaie dans un instant.</p>';
+    }
   }
   if (e.target.id === 'd-add') {
-    e.preventDefault(); const q = $('#d-q').value.trim(); if (!q) return; const o = S.decks.get(deckId), d = { ...o, cards: o.cards.map(c => ({ ...c })) }; let lost = await mergeList(d, '1 ' + q.replace(/^\d+\s*x?\s+/, ''));
-    if (lost.length) { try { const r = await findCards(q, 'cards'); if (r.length) { await store([r[0]]); lost = await mergeList(d, '1 ' + r[0].n); } } catch { } }
-    if (lost.length) return toast(`« ${q} » est introuvable`); apply({ decks: { put: [d] } }, 'Carte ajoutée'); $('#d-q')?.focus();
+    e.preventDefault();
+    const q = $('#d-q').value.trim();
+    if (!q) return;
+    const o = S.decks.get(deckId),
+      d = { ...o, cards: o.cards.map(c => ({ ...c })) };
+    let lost = await mergeList(d, '1 ' + q.replace(/^\d+\s*x?\s+/, ''));
+    if (lost.length) {
+      try {
+        const r = await findCards(q, 'cards');
+        if (r.length) {
+          await store([r[0]]);
+          lost = await mergeList(d, '1 ' + r[0].n);
+        }
+      } catch {}
+    }
+    if (lost.length) return toast(`« ${q} » est introuvable`);
+    apply({ decks: { put: [d] } }, 'Carte ajoutée');
+    $('#d-q')?.focus();
   }
 });
-/* Relief : la carte s'incline vers la souris, et la lumière (donc le foil) suit la même position. */
+/* 3D tilt: the card leans towards the pointer, and the light (hence the foil) follows it. */
 {
-  const calm = matchMedia('(prefers-reduced-motion:reduce)'); let el = null, box = null, ev = null, raf = 0;
-  const off = () => { if (raf) cancelAnimationFrame(raf); raf = 0; if (el) { el.classList.remove('tilt'); for (const v of ['--rx', '--ry', '--mx', '--my']) el.style.removeProperty(v); } el = box = null; };
+  const calm = matchMedia('(prefers-reduced-motion:reduce)');
+  let el = null,
+    box = null,
+    ev = null,
+    raf = 0;
+  const off = () => {
+    if (raf) cancelAnimationFrame(raf);
+    raf = 0;
+    if (el) {
+      el.classList.remove('tilt');
+      for (const v of ['--rx', '--ry', '--mx', '--my']) el.style.removeProperty(v);
+    }
+    el = box = null;
+  };
   const draw = () => {
-    raf = 0; if (!el?.isConnected) return off();
-    const x = Math.min(1, Math.max(0, (ev.clientX - box.left) / box.width)), y = Math.min(1, Math.max(0, (ev.clientY - box.top) / box.height)), a = calm.matches ? 0 : el.closest('.big') ? 22 : el.closest('.pc') ? 11 : 17, set = (k, v) => el.style.setProperty(k, v);
-    set('--ry', ((x - .5) * 2 * a).toFixed(2) + 'deg'); set('--rx', ((.5 - y) * 2 * a).toFixed(2) + 'deg'); set('--mx', (x * 100).toFixed(1) + '%'); set('--my', (y * 100).toFixed(1) + '%');
+    raf = 0;
+    if (!el?.isConnected) return off();
+    const x = Math.min(1, Math.max(0, (ev.clientX - box.left) / box.width)),
+      y = Math.min(1, Math.max(0, (ev.clientY - box.top) / box.height)),
+      a = calm.matches ? 0 : el.closest('.big') ? 22 : el.closest('.pc') ? 11 : 17,
+      set = (k, v) => el.style.setProperty(k, v);
+    set('--ry', ((x - 0.5) * 2 * a).toFixed(2) + 'deg');
+    set('--rx', ((0.5 - y) * 2 * a).toFixed(2) + 'deg');
+    set('--mx', (x * 100).toFixed(1) + '%');
+    set('--my', (y * 100).toFixed(1) + '%');
   };
   document.addEventListener('pointermove', e => {
     const t = e.target.closest?.('.face') ?? e.target.closest?.('.ck')?.parentElement.querySelector('.face');
-    // Au doigt, seul le grand visuel de la fiche s'incline : ailleurs le geste sert à faire défiler.
+    // With touch, only the large image in the card details tilts: elsewhere the gesture scrolls.
     if (!t || !pref.tilt || t.closest('.peek') || (e.pointerType === 'touch' && !t.closest('.big'))) return off();
-    if (t !== el) { off(); el = t; box = t.getBoundingClientRect(); if (!t.querySelector('.fx')) t.insertAdjacentHTML('beforeend', fx()); t.classList.add('tilt'); }
-    ev = e; raf ||= requestAnimationFrame(draw);
+    if (t !== el) {
+      off();
+      el = t;
+      box = t.getBoundingClientRect();
+      if (!t.querySelector('.fx')) t.insertAdjacentHTML('beforeend', fx());
+      t.classList.add('tilt');
+    }
+    ev = e;
+    raf ||= requestAnimationFrame(draw);
   });
-  for (const n of ['pointerup', 'pointercancel']) document.addEventListener(n, e => { if (e.pointerType === 'touch') off(); });
-  document.documentElement.addEventListener('pointerleave', off); document.addEventListener('scroll', off, true);
+  for (const n of ['pointerup', 'pointercancel'])
+    document.addEventListener(n, e => {
+      if (e.pointerType === 'touch') off();
+    });
+  document.documentElement.addEventListener('pointerleave', off);
+  document.addEventListener('scroll', off, true);
 }
-const peek = document.createElement('img'); peek.id = 'peek'; peek.alt = ''; peek.hidden = true; document.body.append(peek);
-if (matchMedia('(hover:hover)').matches) document.addEventListener('mousemove', e => {
-  const x = e.target.closest?.('[data-img]'), src = !dlg.open && x?.dataset.img; peek.hidden = !src; if (!src) return; if (peek.getAttribute('src') !== src) peek.src = src;
-  peek.style.left = (e.clientX + 280 > innerWidth ? e.clientX - 270 : e.clientX + 24) + 'px'; peek.style.top = Math.max(8, Math.min(e.clientY - 120, innerHeight - 350)) + 'px';
+const peek = document.createElement('img');
+peek.id = 'peek';
+peek.alt = '';
+peek.hidden = true;
+document.body.append(peek);
+if (matchMedia('(hover:hover)').matches)
+  document.addEventListener('mousemove', e => {
+    const x = e.target.closest?.('[data-img]'),
+      src = !dlg.open && x?.dataset.img;
+    peek.hidden = !src;
+    if (!src) return;
+    if (peek.getAttribute('src') !== src) peek.src = src;
+    peek.style.left = (e.clientX + 280 > innerWidth ? e.clientX - 270 : e.clientX + 24) + 'px';
+    peek.style.top = Math.max(8, Math.min(e.clientY - 120, innerHeight - 350)) + 'px';
+  });
+document.addEventListener(
+  'error',
+  e => {
+    if (e.target.id === 'peek') e.target.hidden = true;
+    else if (e.target.tagName === 'IMG') e.target.remove();
+  },
+  true,
+);
+document.addEventListener('keydown', e => {
+  if ((e.ctrlKey || e.metaKey) && e.key === 'z' && !/INPUT|TEXTAREA/.test(e.target.tagName) && undo.length) {
+    e.preventDefault();
+    doUndo();
+  }
+  if (e.key === '/' && !/INPUT|TEXTAREA|SELECT/.test(e.target.tagName) && $('#q')) {
+    e.preventDefault();
+    $('#q').focus();
+  }
 });
-document.addEventListener('error', e => { if (e.target.id === 'peek') e.target.hidden = true; else if (e.target.tagName === 'IMG') e.target.remove(); }, true);
-document.addEventListener('keydown', e => { if ((e.ctrlKey || e.metaKey) && e.key === 'z' && !/INPUT|TEXTAREA/.test(e.target.tagName) && undo.length) { e.preventDefault(); doUndo(); } if (e.key === '/' && !/INPUT|TEXTAREA|SELECT/.test(e.target.tagName) && $('#q')) { e.preventDefault(); $('#q').focus(); } });
 let dragN = 0;
-addEventListener('dragenter', e => { if (e.dataTransfer?.types.includes('Files')) { dragN++; $('#drop').hidden = false; } });
-addEventListener('dragleave', () => { if (--dragN <= 0) { dragN = 0; $('#drop').hidden = true; } });
+addEventListener('dragenter', e => {
+  if (e.dataTransfer?.types.includes('Files')) {
+    dragN++;
+    $('#drop').hidden = false;
+  }
+});
+addEventListener('dragleave', () => {
+  if (--dragN <= 0) {
+    dragN = 0;
+    $('#drop').hidden = true;
+  }
+});
 addEventListener('dragover', e => e.preventDefault());
-addEventListener('drop', e => { e.preventDefault(); dragN = 0; $('#drop').hidden = true; const l = [...(e.dataTransfer?.files || [])]; if (l.length) l[0].name.endsWith('.json') ? restore(l[0]) : readFiles(l); });
+addEventListener('drop', e => {
+  e.preventDefault();
+  dragN = 0;
+  $('#drop').hidden = true;
+  const l = [...(e.dataTransfer?.files || [])];
+  if (l.length) l[0].name.endsWith('.json') ? restore(l[0]) : readFiles(l);
+});
 
-/* ---------- Démarrage ---------- */
+/* ---------- Startup ---------- */
 try {
-  const [, list] = await Promise.all([load(), api('/api/cartes')]);
-  for (const c of list) c.id === '_sets' ? SETS = c : remember(c);
-  go(); await readApp(true); if (APP.bureau) setTimeout(readApp, 12000); if (S.items.size) sync();
-} catch (e) { $('#main').innerHTML = `<p class="none">Impossible de lire la collection : ${esc(e.message)}. Le serveur tourne-t-il toujours ?</p>`; }
+  const [, list] = await Promise.all([load(), api('/api/cards')]);
+  for (const c of list) c.id === '_sets' ? (SETS = c) : remember(c);
+  go();
+  await readApp(true);
+  if (APP.desktop) setTimeout(readApp, 12000);
+  if (S.items.size) sync();
+} catch (e) {
+  $('#main').innerHTML =
+    `<p class="none">Impossible de lire la collection : ${esc(e.message)}. Le serveur tourne-t-il toujours ?</p>`;
+}

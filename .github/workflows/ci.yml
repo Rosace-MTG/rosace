@@ -1,10 +1,10 @@
-name: Vérification
+name: CI
 on:
   push: { branches: [main] }
   pull_request:
 permissions: { contents: read }
 jobs:
-  tests:
+  test:
     strategy: { fail-fast: false, matrix: { os: [ubuntu-latest, windows-latest, macos-latest] } }
     runs-on: ${{ matrix.os }}
     steps:
