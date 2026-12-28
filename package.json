@@ -1,12 +1,14 @@
 {
   "name": "collection-magic",
   "productName": "Collection Magic",
-  "version": "1.0.0",
+  "version": "1.0.1",
   "private": true,
   "description": "Collection Magic: cartes, emplacements, decks et statistiques à partir des exports ManaBox",
   "author": "Raphaël Mercié",
   "main": "bureau/principal.cjs",
-  "engines": { "node": ">=22.13" },
+  "engines": {
+    "node": ">=22.13"
+  },
   "scripts": {
     "app": "electron .",
     "start": "node --disable-warning=ExperimentalWarning serveur.mjs",
