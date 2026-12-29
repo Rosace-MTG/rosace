@@ -3,6 +3,7 @@
 import { canBeCommander, canPair, cardProblems, legality, checkDeck } from './decks.js';
 import { band, colorShares, hue, rose, strip } from './glass.js';
 import { findMissing, FORMATS as FILE_FORMATS, printingKey, readCollection, toManaBoxCSV } from './importers.js';
+import { cmp, E, LANG, N, N2, pl, $t, UI_LANGS } from './i18n.js';
 import { compileSearch, flags } from './search.js';
 import {
   findThemes,
@@ -33,11 +34,6 @@ const norm = s =>
     .replace(/æ/gi, 'ae')
     .toLowerCase()
     .trim();
-const nf = new Intl.NumberFormat('fr-FR'),
-  eurf = new Intl.NumberFormat('fr-FR', { style: 'currency', currency: 'EUR' });
-const N = n => nf.format(n),
-  E = n => eurf.format(n),
-  pl = (n, s, p = s + 's') => `${N(n)} ${Math.abs(n) >= 2 ? p : s}`;
 const sum = (a, f) => a.reduce((t, x) => t + f(x), 0),
   sleep = ms => new Promise(r => setTimeout(r, ms));
 const uid = () => [...crypto.getRandomValues(new Uint8Array(12))].map(b => b.toString(16).padStart(2, '0')).join('');
@@ -49,7 +45,6 @@ const groupBy = (a, f) => {
   }
   return m;
 };
-const cmp = new Intl.Collator('fr', { numeric: true, sensitivity: 'base' }).compare;
 const ico = n => `<svg class="ic" aria-hidden="true"><use href="#i-${n}"/></svg>`;
 /* Rare or destructive actions, one click away instead of always on screen. */
 const menu = (text, body, { icon = 'more', bare = true, cls = '' } = {}) =>
@@ -61,7 +56,7 @@ const seg = (act, list, on, name) =>
   `<div class="seg" role="group" aria-label="${esc(name)}">${list.map(([k, l, i]) => `<button data-act="${act}" data-k="${k}" aria-pressed="${on === k}"${i ? ` title="${esc(l)}" aria-label="${esc(l)}"` : ''}>${i ? ico(i) : esc(l)}</button>`).join('')}</div>`;
 /* The same search field everywhere, with the help on the search syntax at hand. */
 const findBox = (id, value, holder, name) =>
-  `<div class="find">${ico('search')}<input id="${id}" type="search" placeholder="${esc(holder)}" value="${esc(value)}" aria-label="${esc(name)}" autocomplete="off" spellcheck="false"><button class="ghost" data-act="syntax" title="Recherche avancée : t:elf, mv<=2…" aria-label="Aide sur la recherche avancée">?</button></div>`;
+  `<div class="find">${ico('search')}<input id="${id}" type="search" placeholder="${esc(holder)}" value="${esc(value)}" aria-label="${esc(name)}" autocomplete="off" spellcheck="false"><button class="ghost" data-act="syntax" title="${$t('Recherche avancée : t:elf, mv<=2…')}" aria-label="${$t('Aide sur la recherche avancée')}">?</button></div>`;
 /* Nothing to show: says why, and what to do next. */
 const blank = (icon, title, text, acts = '') =>
   `<div class="blank">${ico(icon)}<h2>${title}</h2>${text ? `<p>${text}</p>` : ''}${acts ? `<div class="row">${acts}</div>` : ''}</div>`;
@@ -69,17 +64,17 @@ const opt = (list, v) =>
   list.map(([k, l]) => `<option value="${esc(k)}"${k === v ? ' selected' : ''}>${esc(l)}</option>`).join('');
 
 const LANGS = [
-  ['fr', 'Français'],
-  ['en', 'Anglais'],
-  ['de', 'Allemand'],
-  ['es', 'Espagnol'],
-  ['it', 'Italien'],
-  ['pt', 'Portugais'],
-  ['ja', 'Japonais'],
-  ['ko', 'Coréen'],
-  ['ru', 'Russe'],
-  ['zhs', 'Chinois simplifié'],
-  ['zht', 'Chinois traditionnel'],
+  ['fr', $t('Français')],
+  ['en', $t('Anglais')],
+  ['de', $t('Allemand')],
+  ['es', $t('Espagnol')],
+  ['it', $t('Italien')],
+  ['pt', $t('Portugais')],
+  ['ja', $t('Japonais')],
+  ['ko', $t('Coréen')],
+  ['ru', $t('Russe')],
+  ['zhs', $t('Chinois simplifié')],
+  ['zht', $t('Chinois traditionnel')],
 ];
 const CONDS = [
   ['mint', 'Mint'],
@@ -91,56 +86,56 @@ const CONDS = [
   ['poor', 'Poor'],
 ];
 const FOILS = [
-  ['normal', 'Normale'],
-  ['foil', 'Foil'],
-  ['etched', 'Gravée'],
+  ['normal', $t('Normale')],
+  ['foil', $t('Foil')],
+  ['etched', $t('Gravée')],
 ];
 const RAR = [
-  ['common', 'Commune'],
-  ['uncommon', 'Peu commune'],
-  ['rare', 'Rare'],
-  ['mythic', 'Mythique'],
-  ['special', 'Spéciale'],
-  ['bonus', 'Bonus'],
+  ['common', $t('Commune')],
+  ['uncommon', $t('Peu commune')],
+  ['rare', $t('Rare')],
+  ['mythic', $t('Mythique')],
+  ['special', $t('Spéciale')],
+  ['bonus', $t('Bonus')],
 ];
 const COLORS = [
-  ['W', 'Blanc'],
-  ['U', 'Bleu'],
-  ['B', 'Noir'],
-  ['R', 'Rouge'],
-  ['G', 'Vert'],
-  ['M', 'Multicolore'],
-  ['C', 'Incolore'],
-  ['L', 'Terrain'],
+  ['W', $t('Blanc')],
+  ['U', $t('Bleu')],
+  ['B', $t('Noir')],
+  ['R', $t('Rouge')],
+  ['G', $t('Vert')],
+  ['M', $t('Multicolore')],
+  ['C', $t('Incolore')],
+  ['L', $t('Terrain')],
 ];
 const TYPES = [
-  ['Token', 'Jeton'],
-  ['Land', 'Terrain'],
-  ['Creature', 'Créature'],
+  ['Token', $t('Jeton')],
+  ['Land', $t('Terrain')],
+  ['Creature', $t('Créature')],
   ['Planeswalker', 'Planeswalker'],
-  ['Battle', 'Bataille'],
-  ['Instant', 'Éphémère'],
-  ['Sorcery', 'Rituel'],
-  ['Artifact', 'Artefact'],
-  ['Enchantment', 'Enchantement'],
+  ['Battle', $t('Bataille')],
+  ['Instant', $t('Éphémère')],
+  ['Sorcery', $t('Rituel')],
+  ['Artifact', $t('Artefact')],
+  ['Enchantment', $t('Enchantement')],
 ];
 const TYPES_PL = {
-  Token: 'Jetons',
-  Land: 'Terrains',
-  Creature: 'Créatures',
+  Token: $t('Jetons'),
+  Land: $t('Terrains'),
+  Creature: $t('Créatures'),
   Planeswalker: 'Planeswalkers',
-  Battle: 'Batailles',
-  Instant: 'Éphémères',
-  Sorcery: 'Rituels',
-  Artifact: 'Artefacts',
-  Enchantment: 'Enchantements',
-  '': 'Type inconnu',
+  Battle: $t('Batailles'),
+  Instant: $t('Éphémères'),
+  Sorcery: $t('Rituels'),
+  Artifact: $t('Artefacts'),
+  Enchantment: $t('Enchantements'),
+  '': $t('Type inconnu'),
 };
 const ZONES = [
-  ['cmd', 'Commandant'],
-  ['main', 'Deck'],
-  ['side', 'Réserve'],
-  ['maybe', 'Envisagées'],
+  ['cmd', $t('Commandant')],
+  ['main', $t('Deck')],
+  ['side', $t('Réserve')],
+  ['maybe', $t('Envisagées')],
 ];
 const FORMATS = [
   ['commander', 'Commander'],
@@ -150,7 +145,7 @@ const FORMATS = [
   ['legacy', 'Legacy'],
   ['vintage', 'Vintage'],
   ['pauper', 'Pauper'],
-  ['casual', 'Libre'],
+  ['casual', $t('Libre')],
 ];
 /* The other formats whose legality is shown on the details of a card. Not Old School: it depends on the printing. */
 const MORE_FORMATS = [
@@ -223,7 +218,7 @@ const asItem = c => ({
   num: c.num || '',
   rarity: c.r,
   foil: 'normal',
-  lang: c.tr?.fr ? 'fr' : 'en',
+  lang: c.tr?.[LANG] ? LANG : 'en',
   qty: 0,
 });
 const tr = i => {
@@ -252,7 +247,7 @@ const price = i => {
   const c = card(i);
   return (i.foil === 'foil' ? c.eurf : i.foil === 'etched' ? (c.eure ?? c.eurf) : c.eur) ?? i.price ?? 0;
 };
-const locName = id => S.locations.get(id)?.name ?? 'Sans emplacement';
+const locName = id => S.locations.get(id)?.name ?? $t('Sans emplacement');
 const locs = () => [...S.locations.values()].sort((a, b) => (a.ord ?? 0) - (b.ord ?? 0) || cmp(a.name, b.name));
 const locOpts = (v, extra = []) => opt([...extra, ...locs().map(l => [l.id, l.name])], v);
 const items = () => [...S.items.values()];
@@ -301,7 +296,7 @@ function apply(patch, msg, { keep = false, quiet = false } = {}) {
     })
     .catch(async e => {
       undo = [];
-      toast('Non enregistré : ' + e.message + '. La dernière version sauvegardée est rechargée.', false, 9000);
+      toast($t('Non enregistré : {0}. La dernière version sauvegardée est rechargée.', e.message), false, 9000);
       await load().catch(() => {});
       render();
     });
@@ -316,7 +311,7 @@ function doUndo() {
   const p = undo.pop();
   if (!p) return;
   F.last = '';
-  apply(p, 'Annulé', { keep: true });
+  apply(p, $t('Annulé'), { keep: true });
 }
 let tt;
 const toastEl = $('#toast');
@@ -324,7 +319,7 @@ function toast(msg, canUndo = false, ms = 6000) {
   // A modal dialog makes the rest of the page inert, so the message is shown inside it.
   const t = toastEl;
   ($('#ask[open]') || $('#dlg[open]') || document.body).append(t);
-  t.innerHTML = `<span>${esc(msg)}</span>${canUndo ? '<button data-act="undo">Annuler</button>' : ''}`;
+  t.innerHTML = `<span>${esc(msg)}</span>${canUndo ? `<button data-act="undo">${$t('Annuler')}</button>` : ''}`;
   t.hidden = false;
   clearTimeout(tt);
   tt = setTimeout(() => {
@@ -425,7 +420,7 @@ async function sf(path, body, gap = 550) {
   }
   if (!r.ok) {
     const details = r.status === 400 ? (await r.json().catch(() => null))?.details : null;
-    throw Object.assign(new Error('Scryfall répond ' + r.status), { details });
+    throw Object.assign(new Error($t('Scryfall répond {0}', r.status)), { details });
   }
   return r.json();
 }
@@ -547,7 +542,7 @@ async function resolvePrintings(show, refresh) {
     ).values(),
   ];
   for (let k = 0; k < pending.length; k += 75) {
-    show('Identification des nouvelles cartes', k, pending.length);
+    show($t('Identification des nouvelles cartes'), k, pending.length);
     const batch = pending.slice(k, k + 75),
       found = new Map(),
       lookup = async (list, identify, match) => {
@@ -607,7 +602,7 @@ async function sync(prices = false) {
       ]),
     ].filter(s => s && !known(cards.get(s)));
     for (let k = 0; k < need.length; k += 75) {
-      show(prices ? 'Mise à jour des prix' : 'Images et infos des cartes', k, need.length);
+      show(prices ? $t('Mise à jour des prix') : $t('Images et infos des cartes'), k, need.length);
       const ids = need.slice(k, k + 75),
         r = await sf('/cards/collection', { identifiers: ids.map(id => ({ id })) });
       const got = new Map((r?.data || []).map(c => [c.id, compact(c)]));
@@ -652,7 +647,7 @@ async function sync(prices = false) {
         const by = new Map();
         let page = `/cards/search?q=${encodeURIComponent(`e:${set} lang:${lang}`)}&unique=prints&include_extras=true&include_variations=true`;
         while (page) {
-          show('Noms et images en langue d’origine', done, total);
+          show($t('Noms et images en langue d’origine'), done, total);
           const r = await sf(page);
           r?.data.forEach(c => by.set(c.collector_number, c));
           page = r?.has_more ? r.next_page : null;
@@ -672,16 +667,16 @@ async function sync(prices = false) {
         }
       await store(out);
       done += list.length;
-      show('Noms et images en langue d’origine', done, total);
+      show($t('Noms et images en langue d’origine'), done, total);
       refresh();
     }
     bar.hidden = true;
     syncing = false;
     if (need.length || total) refresh(true);
-    if (prices) toast(need.length ? 'Prix à jour' : 'Les prix datent de moins d’une heure, rien à faire');
+    if (prices) toast(need.length ? $t('Prix à jour') : $t('Les prix datent de moins d’une heure, rien à faire'));
   } catch (e) {
     bar.hidden = false;
-    bar.innerHTML = `<span>Scryfall est injoignable, les images et infos manquantes attendront. (${esc(e.message)})</span><button data-act="retry">Réessayer</button>`;
+    bar.innerHTML = `<span>${$t('Scryfall est injoignable, les images et infos manquantes attendront. ({0})', esc(e.message))}</span><button data-act="retry">${$t('Réessayer')}</button>`;
   } finally {
     syncing = false;
   }
@@ -711,7 +706,7 @@ async function copy(t) {
     document.execCommand('copy');
     a.remove();
   }
-  toast('Copié');
+  toast($t('Copié'));
 }
 
 /* ---------- Dialogs ---------- */
@@ -719,7 +714,7 @@ let dlgRender = null;
 const dlg = $('#dlg');
 function openDlg(html, cls = '') {
   dlg.className = cls;
-  dlg.innerHTML = `<button class="x" data-act="close" aria-label="Fermer" title="Fermer (Échap)">${ico('close')}</button>${html}`;
+  dlg.innerHTML = `<button class="x" data-act="close" aria-label="${$t('Fermer')}" title="${$t('Fermer (Échap)')}">${ico('close')}</button>${html}`;
   if (!dlg.open) dlg.showModal();
 }
 function liveDlg(fn, cls) {
@@ -742,9 +737,9 @@ for (const d of [dlg, $('#ask')])
   d.addEventListener('click', e => {
     if (e.target === d) d.close();
   });
-function ask(title, body, ok = 'Valider', danger = false) {
+function ask(title, body, ok = $t('Valider'), danger = false) {
   const d = $('#ask');
-  d.innerHTML = `<form method="dialog"><h2>${esc(title)}</h2>${body}<div class="row end"><button value="" formnovalidate>Annuler</button><button value="ok" class="hot${danger ? ' danger' : ''}">${esc(ok)}</button></div></form>`;
+  d.innerHTML = `<form method="dialog"><h2>${esc(title)}</h2>${body}<div class="row end"><button value="" formnovalidate>${$t('Annuler')}</button><button value="ok" class="hot${danger ? ' danger' : ''}">${esc(ok)}</button></div></form>`;
   d.returnValue = '';
   d.showModal();
   return new Promise(res =>
@@ -762,10 +757,10 @@ const newLoc = (name, src = null) => ({
   note: null,
   ord: Math.max(0, ...locs().map(l => l.ord ?? 0)) + 1,
 });
-const RULE = `<fieldset><legend>Combien d’exemplaires</legend>
-  <label><input type="radio" name="rule" value="all" checked> Tous</label>
-  <label><input type="radio" name="rule" value="n"> Seulement <input class="n" type="number" name="n" min="1" value="1" aria-label="Nombre d’exemplaires"> de chaque carte</label>
-  <label><input type="radio" name="rule" value="keep"> Le surplus au-delà de <input class="n" type="number" name="k" min="0" value="4" aria-label="Nombre à garder"> (par nom de carte)</label></fieldset>`;
+const RULE = `<fieldset><legend>${$t('Combien d’exemplaires')}</legend>
+  <label><input type="radio" name="rule" value="all" checked> ${$t('Tous')}</label>
+  <label><input type="radio" name="rule" value="n"> ${$t('Seulement')} <input class="n" type="number" name="n" min="1" value="1" aria-label="${$t('Nombre d’exemplaires')}"> ${$t('de chaque carte')}</label>
+  <label><input type="radio" name="rule" value="keep"> ${$t('Le surplus au-delà de')} <input class="n" type="number" name="k" min="0" value="4" aria-label="${$t('Nombre à garder')}"> ${$t('(par nom de carte)')}</label></fieldset>`;
 function byRule(list, r) {
   if (r.rule === 'all') return list.map(i => [i, i.qty]);
   const out = [];
@@ -806,30 +801,30 @@ function searchView(i) {
 const compile = q => compileSearch(q, { setDate: code => SETS.d?.[code]?.[1] });
 const searchNotes = s =>
   s.notes.length
-    ? `<p class="sub notes">${s.notes.map(n => `« ${esc(n.term)} » est ignoré : ${n.kind === 'remote' ? 'ce critère n’existe que sur Scryfall, pas dans ta collection' : 'valeur non reconnue'}.`).join('<br>')}</p>`
+    ? `<p class="sub notes">${s.notes.map(n => $t('« {0} » est ignoré : {1}.', esc(n.term), n.kind === 'remote' ? $t('ce critère n’existe que sur Scryfall, pas dans ta collection') : $t('valeur non reconnue'))).join('<br>')}</p>`
     : '';
 const SYNTAX = [
-  ['t:goblin', 'Type, en anglais ou dans la langue de la carte. Aussi t:"créature légendaire"'],
-  ['o:"draw a card"', 'Texte de la carte. ~ remplace son nom'],
-  ['kw:flying', 'Capacité à mot-clé, en anglais'],
-  ['c:rg', 'Contient ces couleurs. c=rg pour exactement ces couleurs, c:m multicolore, c:c incolore'],
-  ['id<=esper', 'Identité de couleur, pour un commandant'],
-  ['mv<=2', 'Valeur de mana. Même principe avec pow, tou, loy, eur, usd, year'],
-  ['m:2ww', 'Coût de mana'],
-  ['r>=rare', 'Rareté : common, uncommon, rare, mythic'],
-  ['s:dom', 'Édition, par son code. cn:190 pour le numéro'],
-  ['f:commander', 'Autorisée dans un format. Aussi banned:legacy'],
-  ['is:commander', 'Aussi is:foil, is:permanent, is:reserved, is:gamechanger, is:dfc…'],
-  ['a:"rebecca guay"', 'Artiste. ft: pour le texte d’ambiance'],
-  ['lang:fr', 'Langue'],
-  ['!"Lightning Bolt"', 'Nom exact'],
-  ['-t:land', 'Le signe moins exclut'],
-  ['(t:elf or t:goblin) mv<3', 'or et les parenthèses combinent les critères'],
+  ['t:goblin', $t('Type, en anglais ou dans la langue de la carte. Aussi t:"créature légendaire"')],
+  ['o:"draw a card"', $t('Texte de la carte. ~ remplace son nom')],
+  ['kw:flying', $t('Capacité à mot-clé, en anglais')],
+  ['c:rg', $t('Contient ces couleurs. c=rg pour exactement ces couleurs, c:m multicolore, c:c incolore')],
+  ['id<=esper', $t('Identité de couleur, pour un commandant')],
+  ['mv<=2', $t('Valeur de mana. Même principe avec pow, tou, loy, eur, usd, year')],
+  ['m:2ww', $t('Coût de mana')],
+  ['r>=rare', $t('Rareté : common, uncommon, rare, mythic')],
+  ['s:dom', $t('Édition, par son code. cn:190 pour le numéro')],
+  ['f:commander', $t('Autorisée dans un format. Aussi banned:legacy')],
+  ['is:commander', $t('Aussi is:foil, is:permanent, is:reserved, is:gamechanger, is:dfc…')],
+  ['a:"rebecca guay"', $t('Artiste. ft: pour le texte d’ambiance')],
+  ['lang:fr', $t('Langue')],
+  ['!"Lightning Bolt"', $t('Nom exact')],
+  ['-t:land', $t('Le signe moins exclut')],
+  ['(t:elf or t:goblin) mv<3', $t('or et les parenthèses combinent les critères')],
 ];
 const syntaxTable = () =>
   `<table class="syntax"><tbody>${SYNTAX.map(([k, l]) => `<tr><td><code>${esc(k)}</code></td><td>${esc(l)}</td></tr>`).join('')}</tbody></table>
-  <p class="sub">C’est la <a href="https://scryfall.com/docs/syntax" target="_blank" rel="noopener noreferrer">syntaxe de Scryfall</a>. Des mots simples fonctionnent toujours.</p>`;
-const SYNTAX_MORE = () => `<details><summary>Syntaxe de recherche avancée</summary>${syntaxTable()}</details>`;
+  <p class="sub">${$t('C’est la {0}. Des mots simples fonctionnent toujours.', `<a href="https://scryfall.com/docs/syntax" target="_blank" rel="noopener noreferrer">${$t('syntaxe de Scryfall')}</a>`)}</p>`;
+const SYNTAX_MORE = () => `<details><summary>${$t('Syntaxe de recherche avancée')}</summary>${syntaxTable()}</details>`;
 
 /* ---------- Cards page ---------- */
 function filtered() {
@@ -858,14 +853,14 @@ function filtered() {
   return out;
 }
 const SORTS = {
-  name: ['Nom', (a, b) => cmp(title(a.rep), title(b.rep))],
-  scan: ['Ordre du scan', (a, b) => (a.rep.added || '').localeCompare(b.rep.added || '')],
-  recent: ['Ajout récent', (a, b) => (b.rep.added || '').localeCompare(a.rep.added || '')],
-  price: ['Prix', (a, b) => price(b.rep) - price(a.rep)],
-  value: ['Valeur totale', (a, b) => b.val - a.val],
-  qty: ['Nombre d’exemplaires', (a, b) => b.qty - a.qty],
-  cmc: ['Coût de mana', (a, b) => (card(a.rep).cmc ?? 99) - (card(b.rep).cmc ?? 99)],
-  set: ['Édition et numéro', (a, b) => cmp(a.rep.setn, b.rep.setn) || cmp(a.rep.num, b.rep.num)],
+  name: [$t('Nom'), (a, b) => cmp(title(a.rep), title(b.rep))],
+  scan: [$t('Ordre du scan'), (a, b) => (a.rep.added || '').localeCompare(b.rep.added || '')],
+  recent: [$t('Ajout récent'), (a, b) => (b.rep.added || '').localeCompare(a.rep.added || '')],
+  price: [$t('Prix'), (a, b) => price(b.rep) - price(a.rep)],
+  value: [$t('Valeur totale'), (a, b) => b.val - a.val],
+  qty: [$t('Nombre d’exemplaires'), (a, b) => b.qty - a.qty],
+  cmc: [$t('Coût de mana'), (a, b) => (card(a.rep).cmc ?? 99) - (card(b.rep).cmc ?? 99)],
+  set: [$t('Édition et numéro'), (a, b) => cmp(a.rep.setn, b.rep.setn) || cmp(a.rep.num, b.rep.num)],
 };
 function computeGroups() {
   const list = filtered();
@@ -886,7 +881,7 @@ function computeGroups() {
 }
 const where = g => {
   const l = [...new Set(g.items.map(i => i.loc))];
-  return l.length > 1 ? `${l.length} emplacements` : locName(l[0]);
+  return l.length > 1 ? $t('{0} emplacements', l.length) : locName(l[0]);
 };
 const picked = g => g.items.every(i => sel.has(i.id));
 const fx = i => `<span class="fx${i?.foil === 'etched' ? ' foil etched' : i?.foil === 'foil' ? ' foil' : ''}"></span>`;
@@ -898,18 +893,18 @@ const hueOf = i => hue(card(i).ci);
 function tile(g) {
   const i = g.rep;
   return `<article class="card${picked(g) ? ' on' : ''}" data-g="${esc(g.key)}"><button class="face" data-act="card"${zoom(i, true)} aria-label="${esc(title(i))}">${pic(i)}</button>${hueOf(i)}
-  <label class="ck"><input type="checkbox" data-act="pick"${picked(g) ? ' checked' : ''} aria-label="Sélectionner ${esc(title(i))}"></label>
+  <label class="ck"><input type="checkbox" data-act="pick"${picked(g) ? ' checked' : ''} aria-label="${$t('Sélectionner {0}', esc(title(i)))}"></label>
   ${g.qty > 1 ? `<span class="q">×${N(g.qty)}</span>` : ''}<b class="nm">${esc(title(i))}</b><small class="eur">${E(price(i))}${i.foil !== 'normal' ? ` · <span class="shiny">${label(FOILS, i.foil).toLowerCase()}</span>` : ''}</small><small class="at" title="${esc(F.loc ? i.setn : where(g))}">${esc(F.loc ? i.setn : where(g))}</small></article>`;
 }
 /* A mana symbol: drawn for colors and tapping, written for the rest. */
 const pip = k =>
   /^[WUBRGCT]$/.test(k)
-    ? `<i class="pip" data-c="${k}" role="img" aria-label="${k === 'T' ? 'Engagez' : label(COLORS, k)}"><svg aria-hidden="true"><use href="#i-m-${k}"/></svg></i>`
+    ? `<i class="pip" data-c="${k}" role="img" aria-label="${k === 'T' ? $t('Engagez') : label(COLORS, k)}"><svg aria-hidden="true"><use href="#i-m-${k}"/></svg></i>`
     : `<i class="pip" data-c="${esc(k)}">${esc(k.replace('/P', 'φ').replace('/', ''))}</i>`;
 /* Text of a card, with its symbols. */
 const symbols = s => esc(s).replace(/\{([^}]{1,5})\}/g, (_, k) => pip(k));
 const manaBar = (act, on) =>
-  `<div class="mana" role="group" aria-label="Couleurs">${COLORS.map(([k, n]) => `<button data-act="${act}" data-k="${k}" aria-pressed="${on.includes(k)}" title="${n}" aria-label="${n}"><svg aria-hidden="true"><use href="#i-g-${k}"/></svg></button>`).join('')}</div>`;
+  `<div class="mana" role="group" aria-label="${$t('Couleurs')}">${COLORS.map(([k, n]) => `<button data-act="${act}" data-k="${k}" aria-pressed="${on.includes(k)}" title="${n}" aria-label="${n}"><svg aria-hidden="true"><use href="#i-g-${k}"/></svg></button>`).join('')}</div>`;
 /* Top of a page: its title in front of a window tinted by the cards it is about. */
 const sharesOf = list => colorShares(list.filter(i => !isToken(i)).map(i => [card(i).ci, i.qty]));
 const head = (shares, seed, text, acts = '') =>
@@ -929,7 +924,7 @@ const pips = s =>
 function rowT(g) {
   const i = g.rep,
     c = card(i);
-  return `<tr class="${picked(g) ? 'on' : ''}" data-g="${esc(g.key)}" data-img="${esc(image(i))}"><td class="cc"><input type="checkbox" data-act="pick"${picked(g) ? ' checked' : ''} aria-label="Sélectionner ${esc(title(i))}"></td><td class="nr">${N(g.qty)}</td>
+  return `<tr class="${picked(g) ? 'on' : ''}" data-g="${esc(g.key)}" data-img="${esc(image(i))}"><td class="cc"><input type="checkbox" data-act="pick"${picked(g) ? ' checked' : ''} aria-label="${$t('Sélectionner {0}', esc(title(i)))}"></td><td class="nr">${N(g.qty)}</td>
   <td><button class="lnk" data-act="card">${esc(title(i))}</button>${title(i) !== i.name ? `<small>${esc(i.name)}</small>` : ''}</td><td>${pips(c.mc)}</td><td>${esc(tr(i)?.t || c.t || '')}</td><td>${esc(i.setn)} <small>${esc(i.num)}${i.foil !== 'normal' ? ', ' + label(FOILS, i.foil).toLowerCase() : ''}</small></td><td>${esc(where(g))}</td><td class="nr">${E(price(i))}</td></tr>`;
 }
 const STEP = 120;
@@ -962,20 +957,20 @@ function startFeed(n) {
 }
 const nFilters = () => ['last', 'type', 'rar', 'set', 'foil', 'dup'].filter(k => F[k]).length + F.col.length;
 const FOIL_F = [
-    ['', 'Foil ou non'],
-    ['foil', 'Foil seulement'],
-    ['normal', 'Sans foil'],
+    ['', $t('Foil ou non')],
+    ['foil', $t('Foil seulement')],
+    ['normal', $t('Sans foil')],
   ],
   DUP_F = [
-    ['', 'Tous'],
-    ['1', 'Un seul exemplaire'],
-    ['2', 'Au moins 2'],
-    ['5', 'Plus de 4'],
+    ['', $t('Tous')],
+    ['1', $t('Un seul exemplaire')],
+    ['2', $t('Au moins 2')],
+    ['5', $t('Plus de 4')],
   ];
 /* What narrows the list right now: each reason can be removed on its own. */
 function activeFilters(sets) {
   const l = [
-    ...(F.last ? [['last', '', 'Dernier import']] : []),
+    ...(F.last ? [['last', '', $t('Dernier import')]] : []),
     ...F.col.map(k => ['col', k, label(COLORS, k)]),
     ...[
       ['type', TYPES],
@@ -991,7 +986,7 @@ function activeFilters(sets) {
     ? `<div class="active" role="status"><b>${pl(
         sum(groups, g => g.qty),
         'carte',
-      )}${groups.some(g => g.val) ? ` · ${E(sum(groups, g => g.val))}` : ''}</b>${l.map(([k, v, t]) => `<button data-act="unfilter" data-k="${k}" data-v="${esc(v)}" aria-label="Retirer le filtre ${esc(t)}">${esc(t)}${ico('close')}</button>`).join('')}${l.length > (F.q.trim() ? 0 : 1) ? '<button class="ghost" data-act="clear-all">Tout effacer</button>' : ''}</div>`
+      )}${groups.some(g => g.val) ? ` · ${E(sum(groups, g => g.val))}` : ''}</b>${l.map(([k, v, t]) => `<button data-act="unfilter" data-k="${k}" data-v="${esc(v)}" aria-label="${$t('Retirer le filtre {0}', esc(t))}">${esc(t)}${ico('close')}</button>`).join('')}${l.length > (F.q.trim() ? 0 : 1) ? `<button class="ghost" data-act="clear-all">${$t('Tout effacer')}</button>` : ''}</div>`
     : '';
 }
 function noCards() {
@@ -1001,21 +996,25 @@ function noCards() {
   if (l && !q && !nFilters())
     return blank(
       'box',
-      'Rien ici pour l’instant',
-      'Ajoute une carte dans cet emplacement, ou déplaces-y des cartes que tu possèdes déjà : « Sélectionner », puis « Déplacer ».',
-      '<button class="hot" data-act="add-card">Ajouter une carte</button><a class="btn" href="#cards">Voir toutes les cartes</a>',
+      $t('Rien ici pour l’instant'),
+      $t(
+        'Ajoute une carte dans cet emplacement, ou déplaces-y des cartes que tu possèdes déjà : « Sélectionner », puis « Déplacer ».',
+      ),
+      `<button class="hot" data-act="add-card">${$t('Ajouter une carte')}</button><a class="btn" href="#cards">${$t('Voir toutes les cartes')}</a>`,
     );
   return blank(
     'search',
-    q ? `Rien pour « ${esc(q)} »${l ? ` dans ${esc(l.name)}` : ''}` : 'Aucune carte avec ces filtres',
+    q
+      ? `${$t('Rien pour « {0} »', esc(q))}${l ? ` ${$t('dans {0}', esc(l.name))}` : ''}`
+      : $t('Aucune carte avec ces filtres'),
     nFilters()
-      ? 'Les filtres actifs cachent peut-être ce que tu cherches.'
+      ? $t('Les filtres actifs cachent peut-être ce que tu cherches.')
       : l
-        ? 'Elle est peut-être rangée ailleurs.'
+        ? $t('Elle est peut-être rangée ailleurs.')
         : plain
-          ? 'Tu ne la possèdes sans doute pas. Le nom français et le nom anglais fonctionnent tous les deux.'
-          : 'Vérifie la syntaxe, ou retire un critère.',
-    `${nFilters() ? '<button class="hot" data-act="clear">Effacer les filtres</button>' : ''}${l ? '<button data-act="everywhere">Chercher partout</button>' : ''}${plain ? `<button data-act="add-card" data-q="${esc(q)}">La chercher sur Scryfall</button>` : ''}`,
+          ? $t('Tu ne la possèdes sans doute pas. Le nom français et le nom anglais fonctionnent tous les deux.')
+          : $t('Vérifie la syntaxe, ou retire un critère.'),
+    `${nFilters() ? `<button class="hot" data-act="clear">${$t('Effacer les filtres')}</button>` : ''}${l ? `<button data-act="everywhere">${$t('Chercher partout')}</button>` : ''}${plain ? `<button data-act="add-card" data-q="${esc(q)}">${$t('La chercher sur Scryfall')}</button>` : ''}`,
   );
 }
 function pageCards(soft) {
@@ -1033,51 +1032,51 @@ function pageCards(soft) {
   ${head(
     sharesOf(all),
     l?.id ?? 'cards',
-    `${l ? `<a class="back" href="#locations">${ico('back')}Emplacements</a>` : ''}<h1>${l ? esc(l.name) : 'Ma collection'}</h1>
+    `${l ? `<a class="back" href="#locations">${ico('back')}${$t('Emplacements')}</a>` : ''}<h1>${l ? esc(l.name) : $t('Ma collection')}</h1>
     <p>${pl(
       sum(all, i => i.qty),
       'carte',
     )} · <b class="eur">${E(sum(all, i => i.qty * price(i)))}</b>${l?.note ? ` · <span class="note">${esc(l.note)}</span>` : ''}</p>`,
     l &&
-      `<button data-act="deck-from" data-id="${esc(l.id)}">${ico('deck')}En faire un deck</button><button data-act="edit-loc" data-id="${esc(l.id)}">${ico('edit')}Modifier</button>`,
+      `<button data-act="deck-from" data-id="${esc(l.id)}">${ico('deck')}${$t('En faire un deck')}</button><button data-act="edit-loc" data-id="${esc(l.id)}">${ico('edit')}${$t('Modifier')}</button>`,
   )}
   <section class="bar"><div class="tools">
-    ${findBox('q', F.q, l ? `Chercher dans ${l.name}` : 'Nom, type, texte…', 'Rechercher une carte')}
+    ${findBox('q', F.q, l ? $t('Chercher dans {0}', l.name) : $t('Nom, type, texte…'), $t('Rechercher une carte'))}
     ${manaBar('color', F.col)}
-    <button data-act="filters" aria-expanded="${open}" aria-controls="filters" class="more" title="Filtres">${ico('filter')}<span>Filtres</span>${inPanel ? `<b class="badge">${inPanel}</b>` : ''}</button>
-    <select id="f-sort" data-f="sort" aria-label="Trier par">${opt(
+    <button data-act="filters" aria-expanded="${open}" aria-controls="filters" class="more" title="${$t('Filtres')}">${ico('filter')}<span>${$t('Filtres')}</span>${inPanel ? `<b class="badge">${inPanel}</b>` : ''}</button>
+    <select id="f-sort" data-f="sort" aria-label="${$t('Trier par')}">${opt(
       Object.entries(SORTS).map(([k, x]) => [k, x[0]]),
       F.sort,
     )}</select>
     ${seg(
       'view',
       [
-        ['grid', 'Images', 'grid'],
-        ['table', 'Tableau', 'table'],
+        ['grid', $t('Images'), 'grid'],
+        ['table', $t('Tableau'), 'table'],
       ],
       pref.view,
-      'Affichage',
+      $t('Affichage'),
     )}
-    <button data-act="selmode" aria-pressed="${selMode}" title="Sélectionner des cartes pour les déplacer, les modifier ou les exporter">${ico('select')}<span>Sélectionner</span></button></div>
+    <button data-act="selmode" aria-pressed="${selMode}" title="${$t('Sélectionner des cartes pour les déplacer, les modifier ou les exporter')}">${ico('select')}<span>${$t('Sélectionner')}</span></button></div>
     <div class="panel" id="filters"${open ? '' : ' hidden'}>
-      ${field('Emplacement', `<select id="f-loc" data-f="loc">${locOpts(F.loc, [['', 'Tous']])}</select>`)}
-      ${field('Type', `<select id="f-type" data-f="type">${opt([['', 'Tous'], ...TYPES], F.type)}</select>`)}
-      ${field('Rareté', `<select id="f-rar" data-f="rar">${opt([['', 'Toutes'], ...RAR], F.rar)}</select>`)}
-      ${field('Édition', `<select id="f-set" data-f="set">${opt([['', 'Toutes'], ...sets], F.set)}</select>`)}
-      ${field('Finition', `<select id="f-foil" data-f="foil">${opt(FOIL_F, F.foil)}</select>`)}
-      ${field('Exemplaires', `<select id="f-dup" data-f="dup">${opt(DUP_F, F.dup)}</select>`)}
+      ${field($t('Emplacement'), `<select id="f-loc" data-f="loc">${locOpts(F.loc, [['', $t('Tous')]])}</select>`)}
+      ${field($t('Type'), `<select id="f-type" data-f="type">${opt([['', $t('Tous')], ...TYPES], F.type)}</select>`)}
+      ${field($t('Rareté'), `<select id="f-rar" data-f="rar">${opt([['', $t('Toutes')], ...RAR], F.rar)}</select>`)}
+      ${field($t('Édition'), `<select id="f-set" data-f="set">${opt([['', $t('Toutes')], ...sets], F.set)}</select>`)}
+      ${field($t('Finition'), `<select id="f-foil" data-f="foil">${opt(FOIL_F, F.foil)}</select>`)}
+      ${field($t('Exemplaires'), `<select id="f-dup" data-f="dup">${opt(DUP_F, F.dup)}</select>`)}
       ${field(
-        'Regrouper',
+        $t('Regrouper'),
         `<select id="p-group" data-p="group">${opt(
           [
-            ['print', 'Par édition'],
-            ['name', 'Par nom'],
+            ['print', $t('Par édition')],
+            ['name', $t('Par nom')],
           ],
           pref.group,
         )}</select>`,
       )}
     </div>${searchNotes(compile(F.q))}${activeFilters(sets)}</section>
-  ${!list.length || !groups.length ? noCards() : pref.view === 'grid' ? `<div class="grid${selMode || sel.size ? ' picking' : ''}" id="list"></div>` : `<div class="scroll"><table><thead><tr><th></th><th class="nr">Qté</th><th>Carte</th><th>Coût</th><th>Type</th><th>Édition</th><th>Emplacement</th><th class="nr">Prix</th></tr></thead><tbody id="list"></tbody></table></div>`}
+  ${!list.length || !groups.length ? noCards() : pref.view === 'grid' ? `<div class="grid${selMode || sel.size ? ' picking' : ''}" id="list"></div>` : `<div class="scroll"><table><thead><tr><th></th><th class="nr">${$t('Qté')}</th><th>${$t('Carte')}</th><th>${$t('Coût')}</th><th>${$t('Type')}</th><th>${$t('Édition')}</th><th>${$t('Emplacement')}</th><th class="nr">${$t('Prix')}</th></tr></thead><tbody id="list"></tbody></table></div>`}
   <div id="end"></div>`;
   feed = { list: groups, tpl: pref.view === 'grid' ? tile : rowT };
   units = groups.map(g => ({ key: g.key, ids: g.items.map(i => i.id), q: g.qty }));
@@ -1090,10 +1089,10 @@ function pageCards(soft) {
 /* First visit: the shortest way to a full collection comes first. */
 function empty() {
   $('#main').innerHTML =
-    `<section class="empty"><div class="fan">${rose(colorShares([]))}</div><div><h1>Commençons par tes cartes</h1>
-  <p>Tu les as déjà scannées avec ManaBox, ou listées sur Moxfield ? Exporte-les au format CSV et importe le fichier : les images, les prix et les emplacements se remplissent tout seuls.</p>
-  <div class="row"><button class="hot" data-act="import">${ico('import')}Importer un fichier CSV</button><button data-act="add-card">${ico('plus')}Ajouter une carte</button></div>
-  <p class="sub">Tu as déjà utilisé Rosace ou Collection Magic ? <button class="lnk" data-act="restore">Restaurer une sauvegarde</button></p></div></section>`;
+    `<section class="empty"><div class="fan">${rose(colorShares([]))}</div><div><h1>${$t('Commençons par tes cartes')}</h1>
+  <p>${$t('Tu les as déjà scannées avec ManaBox, ou listées sur Moxfield ? Exporte-les au format CSV et importe le fichier : les images, les prix et les emplacements se remplissent tout seuls.')}</p>
+  <div class="row"><button class="hot" data-act="import">${ico('import')}${$t('Importer un fichier CSV')}</button><button data-act="add-card">${ico('plus')}${$t('Ajouter une carte')}</button></div>
+  <p class="sub">${$t('Tu as déjà utilisé Rosace ou Collection Magic ?')} <button class="lnk" data-act="restore">${$t('Restaurer une sauvegarde')}</button></p></div></section>`;
 }
 
 /* ---------- Bulk actions ---------- */
@@ -1108,7 +1107,7 @@ function drawBulk() {
   if (dk) {
     const cs = deckChosen(),
       n = sum(cs, c => c.q);
-    b.innerHTML = `<b>${n ? `${pl(n, 'carte')} ${n > 1 ? 'sélectionnées' : 'sélectionnée'}` : 'Touche des cartes pour les sélectionner'}</b><button data-act="sel-all">Tout prendre (${N(sum(units, u => u.q))})</button>${n ? '<button data-act="dk-move">Déplacer</button><button data-act="dk-zone">Changer de zone</button><button data-act="dk-copy">Copier la liste</button><button class="danger" data-act="dk-off">Retirer du deck</button>' : ''}<button data-act="sel-none">Terminer</button>`;
+    b.innerHTML = `<b>${n ? `${pl(n, 'carte')} ${n > 1 ? $t('sélectionnées') : $t('sélectionnée')}` : $t('Touche des cartes pour les sélectionner')}</b><button data-act="sel-all">${$t('Tout prendre ({0})', N(sum(units, u => u.q)))}</button>${n ? `<button data-act="dk-move">${$t('Déplacer')}</button><button data-act="dk-zone">${$t('Changer de zone')}</button><button data-act="dk-copy">${$t('Copier la liste')}</button><button class="danger" data-act="dk-off">${$t('Retirer du deck')}</button>` : ''}<button data-act="sel-none">${$t('Terminer')}</button>`;
     return;
   }
   const l = [...sel].map(id => S.items.get(id)).filter(Boolean);
@@ -1119,22 +1118,22 @@ function drawBulk() {
           'carte',
         ) +
         ' ' +
-        (sum(l, i => i.qty) > 1 ? 'sélectionnées' : 'sélectionnée')
-      : 'Touche des cartes pour les sélectionner'
+        (sum(l, i => i.qty) > 1 ? $t('sélectionnées') : $t('sélectionnée'))
+      : $t('Touche des cartes pour les sélectionner')
   }</b>
-  <button data-act="sel-all">Tout prendre (${N(sum(units, u => u.q))})</button>${l.length ? `<button data-act="b-move">Déplacer</button><button data-act="b-deck">Ajouter à un deck</button><button data-act="b-edit">Modifier</button><button data-act="b-csv">Exporter</button><button class="danger" data-act="b-del">Supprimer</button>` : ''}<button data-act="sel-none">Terminer</button>`;
+  <button data-act="sel-all">${$t('Tout prendre ({0})', N(sum(units, u => u.q)))}</button>${l.length ? `<button data-act="b-move">${$t('Déplacer')}</button><button data-act="b-deck">${$t('Ajouter à un deck')}</button><button data-act="b-edit">${$t('Modifier')}</button><button data-act="b-csv">${$t('Exporter')}</button><button class="danger" data-act="b-del">${$t('Supprimer')}</button>` : ''}<button data-act="sel-none">${$t('Terminer')}</button>`;
 }
 const chosen = () => [...sel].map(id => S.items.get(id)).filter(Boolean);
 async function askLoc(title, body, ok) {
   const r = await ask(
     title,
-    `<label>Emplacement<select name="loc">${locOpts('', [['+', 'Nouvel emplacement…']])}</select></label><label class="newloc">Nom du nouvel emplacement<input name="newName" maxlength="80"></label>${body}`,
+    `<label>${$t('Emplacement')}<select name="loc">${locOpts('', [['+', $t('Nouvel emplacement…')]])}</select></label><label class="newloc">${$t('Nom du nouvel emplacement')}<input name="newName" maxlength="80"></label>${body}`,
     ok,
   );
   if (!r) return null;
   if (r.loc !== '+') return r;
   if (!r.newName.trim()) {
-    toast('Il faut un nom pour le nouvel emplacement');
+    toast($t('Il faut un nom pour le nouvel emplacement'));
     return null;
   }
   const l = newLoc(r.newName.trim());
@@ -1142,12 +1141,15 @@ async function askLoc(title, body, ok) {
 }
 async function bulkMove(list) {
   const r = await askLoc(
-    `Déplacer ${pl(
-      sum(list, i => i.qty),
-      'carte',
-    )}`,
+    $t(
+      'Déplacer {0}',
+      pl(
+        sum(list, i => i.qty),
+        'carte',
+      ),
+    ),
     RULE,
-    'Déplacer',
+    $t('Déplacer'),
   );
   if (!r) return;
   const m = merger();
@@ -1158,21 +1160,24 @@ async function bulkMove(list) {
       m.add({ ...i, loc: r.loc }, q);
       n += q;
     }
-  if (!n) return toast('Rien à déplacer');
+  if (!n) return toast($t('Rien à déplacer'));
   sel.clear();
   apply(
     { ...(r.add && { locations: { put: [r.add] } }), ...m.patch },
-    `${pl(n, 'carte')} vers ${r.add?.name ?? locName(r.loc)}`,
+    $t('{0} vers {1}', pl(n, 'carte'), r.add?.name ?? locName(r.loc)),
   );
 }
 async function bulkDel(list) {
   const r = await ask(
-    `Supprimer ${pl(
-      sum(list, i => i.qty),
-      'carte',
-    )} ?`,
-    `<p>Les cartes sont retirées de la collection. Tu peux annuler juste après.</p>${RULE}`,
-    'Supprimer',
+    $t(
+      'Supprimer {0} ?',
+      pl(
+        sum(list, i => i.qty),
+        'carte',
+      ),
+    ),
+    `<p>${$t('Les cartes sont retirées de la collection. Tu peux annuler juste après.')}</p>${RULE}`,
+    $t('Supprimer'),
     true,
   );
   if (!r) return;
@@ -1182,19 +1187,22 @@ async function bulkDel(list) {
     m.take(i.id, q);
     n += q;
   }
-  if (!n) return toast('Rien à supprimer');
+  if (!n) return toast($t('Rien à supprimer'));
   sel.clear();
-  apply(m.patch, `${pl(n, 'carte')} ${n > 1 ? 'supprimées' : 'supprimée'}`);
+  apply(m.patch, `${pl(n, 'carte')} ${n > 1 ? $t('supprimées') : $t('supprimée')}`);
 }
 async function bulkEdit(list) {
-  const k = [['', 'Ne pas changer']];
+  const k = [['', $t('Ne pas changer')]];
   const r = await ask(
-    `Modifier ${pl(
-      sum(list, i => i.qty),
-      'carte',
-    )}`,
-    `<label>État<select name="cond">${opt([...k, ...CONDS], '')}</select></label><label>Langue<select name="lang">${opt([...k, ...LANGS], '')}</select></label><label>Finition<select name="foil">${opt([...k, ...FOILS], '')}</select></label>`,
-    'Modifier',
+    $t(
+      'Modifier {0}',
+      pl(
+        sum(list, i => i.qty),
+        'carte',
+      ),
+    ),
+    `<label>${$t('État')}<select name="cond">${opt([...k, ...CONDS], '')}</select></label><label>${$t('Langue')}<select name="lang">${opt([...k, ...LANGS], '')}</select></label><label>${$t('Finition')}<select name="foil">${opt([...k, ...FOILS], '')}</select></label>`,
+    $t('Modifier'),
   );
   if (!r) return;
   const f = Object.fromEntries(Object.entries(r).filter(x => x[1]));
@@ -1207,26 +1215,26 @@ async function bulkEdit(list) {
     `${pl(
       sum(list, i => i.qty),
       'carte',
-    )} ${sum(list, i => i.qty) > 1 ? 'modifiées' : 'modifiée'}`,
+    )} ${sum(list, i => i.qty) > 1 ? $t('modifiées') : $t('modifiée')}`,
   );
   if (f.lang) sync();
 }
 async function addToDeck(list) {
   const r = await ask(
-    'Ajouter à un deck',
-    `<label>Deck<select name="d">${opt([...[...S.decks.values()].map(d => [d.id, d.name]), ['+', 'Nouveau deck…']], '')}</select></label><label class="newloc" data-for="d">Nom du nouveau deck<input name="newName" maxlength="80"></label><label>Exemplaires<select name="q">${opt(
+    $t('Ajouter à un deck'),
+    `<label>${$t('Deck')}<select name="d">${opt([...[...S.decks.values()].map(d => [d.id, d.name]), ['+', $t('Nouveau deck…')]], '')}</select></label><label class="newloc" data-for="d">${$t('Nom du nouveau deck')}<input name="newName" maxlength="80"></label><label>${$t('Exemplaires')}<select name="q">${opt(
       [
-        ['1', 'Un de chaque'],
-        ['all', 'Tous les exemplaires sélectionnés'],
+        ['1', $t('Un de chaque')],
+        ['all', $t('Tous les exemplaires sélectionnés')],
       ],
       '1',
     )}</select></label>`,
-    'Ajouter',
+    $t('Ajouter'),
   );
   if (!r) return;
   let d = S.decks.get(r.d);
   if (!d) {
-    if (!r.newName.trim()) return toast('Il faut un nom pour le nouveau deck');
+    if (!r.newName.trim()) return toast($t('Il faut un nom pour le nouveau deck'));
     d = mkDeck(r.newName.trim());
   }
   const cs = d.cards.map(c => ({ ...c }));
@@ -1240,9 +1248,12 @@ async function addToDeck(list) {
     n += q;
     o ? (o.q += q) : cs.push({ k, n: g[0].name, q, z: 'main' });
   }
-  if (!n) return toast('Les jetons ne vont pas dans un deck');
+  if (!n) return toast($t('Les jetons ne vont pas dans un deck'));
   sel.clear();
-  apply({ decks: { put: [{ ...d, cards: cs }] } }, `${pl(n, 'carte')} ${n > 1 ? 'ajoutées' : 'ajoutée'} à ${d.name}`);
+  apply(
+    { decks: { put: [{ ...d, cards: cs }] } },
+    `${pl(n, 'carte')} ${n > 1 ? $t('ajoutées') : $t('ajoutée')} à ${d.name}`,
+  );
 }
 
 /* ---------- Card details ---------- */
@@ -1260,16 +1271,16 @@ function deckActions() {
       ([z]) => n(z) || z !== 'cmd' || (d.format === 'commander' && rules?.t && canBeCommander(rules)),
     ),
     into = {
-      cmd: 'En faire le commandant',
-      main: 'Ajouter au deck',
-      side: 'Ajouter à la réserve',
-      maybe: 'Garder dans les envisagées',
+      cmd: $t('En faire le commandant'),
+      main: $t('Ajouter au deck'),
+      side: $t('Ajouter à la réserve'),
+      maybe: $t('Garder dans les envisagées'),
     };
-  return `<div class="dacts"><b>Dans le deck ${esc(d.name)}</b>${bad.length ? `<p class="bad">${esc(bad.join(', '))}</p>` : ''}${zones
+  return `<div class="dacts"><b>${$t('Dans le deck {0}', esc(d.name))}</b>${bad.length ? `<p class="bad">${esc(bad.join(', '))}</p>` : ''}${zones
     .filter(([z]) => n(z))
     .map(
       ([z, l]) =>
-        `<div class="row"><div class="stp"><button data-act="z-dec" data-z="${z}" aria-label="Un de moins, ${esc(l)}">−</button><b>${n(z)}</b><button data-act="z-inc" data-z="${z}" aria-label="Un de plus, ${esc(l)}">+</button></div><span>${esc(l)}</span></div>`,
+        `<div class="row"><div class="stp"><button data-act="z-dec" data-z="${z}" aria-label="${$t('Un de moins, {0}', esc(l))}">−</button><b>${n(z)}</b><button data-act="z-inc" data-z="${z}" aria-label="${$t('Un de plus, {0}', esc(l))}">+</button></div><span>${esc(l)}</span></div>`,
     )
     .join('')}<div class="row">${zones
     .filter(([z]) => !n(z))
@@ -1285,14 +1296,14 @@ const browse = step => {
 };
 const browseBtns = () =>
   browse(0)
-    ? `<div class="browse"><button data-act="browse" data-n="-1" aria-label="Carte précédente" title="Carte précédente (←)"${browse(-1) ? '' : ' disabled'}>${ico('prev')}</button><button data-act="browse" data-n="1" aria-label="Carte suivante" title="Carte suivante (→)"${browse(1) ? '' : ' disabled'}>${ico('next')}</button></div>`
+    ? `<div class="browse"><button data-act="browse" data-n="-1" aria-label="${$t('Carte précédente')}" title="${$t('Carte précédente (←)')}"${browse(-1) ? '' : ' disabled'}>${ico('prev')}</button><button data-act="browse" data-n="1" aria-label="${$t('Carte suivante')}" title="${$t('Carte suivante (→)')}"${browse(1) ? '' : ' disabled'}>${ico('next')}</button></div>`
     : '';
 const scryLink = c =>
   /^https:\/\/scryfall\.com\//.test(c?.url || '')
-    ? `<a class="btn ghost" href="${esc(c.url)}" target="_blank" rel="noopener noreferrer">${ico('link')}Voir sur Scryfall</a>`
+    ? `<a class="btn ghost" href="${esc(c.url)}" target="_blank" rel="noopener noreferrer">${ico('link')}${$t('Voir sur Scryfall')}</a>`
     : '';
 /* Second half of the details: one question at a time. */
-const cardTabs = () => [...(hasNear() ? [['near', 'À jouer avec']] : []), ['prints', 'Impressions']];
+const cardTabs = () => [...(hasNear() ? [['near', $t('À jouer avec')]] : []), ['prints', $t('Impressions')]];
 const cardTab = () => cardTabs().find(t => t[0] === pref.ctab)?.[0] ?? cardTabs()[0][0];
 const moreBox = () =>
   dlgCard
@@ -1303,7 +1314,7 @@ const moreBox = () =>
         )
         .join('')}</div>${cardTab() === 'near' ? nearBox() : printBox()}`
     : '';
-const flipBtn = c => (c.imb ? `<button data-act="flip">${ico('flip')}Retourner</button>` : '');
+const flipBtn = c => (c.imb ? `<button data-act="flip">${ico('flip')}${$t('Retourner')}</button>` : '');
 const openCopies = new Set(); // Copies whose language, finish and condition are being edited
 function copyRow(i, on) {
   const about = [
@@ -1312,10 +1323,10 @@ function copyRow(i, on) {
     i.cond && label(CONDS, i.cond),
   ].filter(Boolean);
   return `<div class="copy${on ? ' on' : ''}" data-i="${esc(i.id)}">
-      <div class="stp"><button data-act="dec" aria-label="Retirer un exemplaire">−</button><b>${N(i.qty)}</b><button data-act="inc" aria-label="Ajouter un exemplaire">+</button></div>
-      <select data-e="loc" aria-label="Emplacement">${locOpts(i.loc)}</select>
-      <details data-copy${openCopies.has(i.id) ? ' open' : ''}><summary><span class="ed">${esc(i.setn)} <small>n° ${esc(i.num)}</small><small>${esc(about.join(' · '))}</small></span></summary>
-      <div class="row"><select data-e="lang" aria-label="Langue">${opt(LANGS, i.lang)}</select><select data-e="foil" aria-label="Finition">${opt(FOILS, i.foil)}</select><select data-e="cond" aria-label="État">${opt(CONDS, i.cond)}</select>${i.qty > 1 ? '<button data-act="part">Déplacer une partie…</button>' : ''}<button class="danger" data-act="rm">${ico('trash')}Retirer de la collection</button></div></details></div>`;
+      <div class="stp"><button data-act="dec" aria-label="${$t('Retirer un exemplaire')}">−</button><b>${N(i.qty)}</b><button data-act="inc" aria-label="${$t('Ajouter un exemplaire')}">+</button></div>
+      <select data-e="loc" aria-label="${$t('Emplacement')}">${locOpts(i.loc)}</select>
+      <details data-copy${openCopies.has(i.id) ? ' open' : ''}><summary><span class="ed">${esc(i.setn)} <small>${$t('n° {0}', esc(i.num))}</small><small>${esc(about.join(' · '))}</small></span></summary>
+      <div class="row"><select data-e="lang" aria-label="${$t('Langue')}">${opt(LANGS, i.lang)}</select><select data-e="foil" aria-label="${$t('Finition')}">${opt(FOILS, i.foil)}</select><select data-e="cond" aria-label="${$t('État')}">${opt(CONDS, i.cond)}</select>${i.qty > 1 ? `<button data-act="part">${$t('Déplacer une partie…')}</button>` : ''}<button class="danger" data-act="rm">${ico('trash')}${$t('Retirer de la collection')}</button></div></details></div>`;
 }
 function cardDlg(first, group) {
   face = 0;
@@ -1340,16 +1351,16 @@ function cardDlg(first, group) {
     const used = [...S.decks.values()].filter(d => d.cards.some(x => x.k === k));
     return `${backBtn()}${browseBtns()}<div class="sheet"><div class="big"><div class="face">${face ? '' : pic(cur, true)}${face && src ? `<img src="${esc(src)}" alt="">${fx(cur)}` : ''}</div><div class="row">${flipBtn(c)}${scryLink(c)}</div></div>
     <div class="about"><header><h2>${esc(title(cur))}</h2><span class="mc">${pips(c.mc)}</span></header>${title(cur) !== cur.name ? `<p class="sub">${esc(cur.name)}</p>` : ''}
-    <p class="kind">${esc(t?.t || c.t || 'Infos Scryfall pas encore chargées')}${c.pt ? ` <b>${esc(c.pt)}</b>` : ''}</p>
+    <p class="kind">${esc(t?.t || c.t || $t('Infos Scryfall pas encore chargées'))}${c.pt ? ` <b>${esc(c.pt)}</b>` : ''}</p>
     ${t?.x || c.x ? `<p class="txt">${symbols(t?.x || c.x)}</p>` : ''}
-    <p class="facts">${now != null ? `<b>${E(now)}</b>` : ''}<span>${esc(cur.setn)}, n° ${esc(cur.num)} · ${esc(label(RAR, cur.rarity).toLowerCase())}${!cur.id ? '. Tu n’as pas cette impression.' : cur.price != null && now != null && Math.abs(cur.price - now) >= 0.01 ? ` · ${E(cur.price)} à l’ajout` : ''}</span></p>
+    <p class="facts">${now != null ? `<b>${E(now)}</b>` : ''}<span>${$t('{0}, n° {1}', esc(cur.setn), esc(cur.num))} · ${esc(label(RAR, cur.rarity).toLowerCase())}${!cur.id ? $t('. Tu n’as pas cette impression.') : cur.price != null && now != null && Math.abs(cur.price - now) >= 0.01 ? ` ${$t('· {0} à l’ajout', E(cur.price))}` : ''}</span></p>
     ${deckActions()}
-    <section class="copies"><h3>${n > 1 ? `Tes ${N(n)} exemplaires` : 'Ton exemplaire'}</h3>${all
+    <section class="copies"><h3>${n > 1 ? $t('Tes {0} exemplaires', N(n)) : $t('Ton exemplaire')}</h3>${all
       .sort((a, b) => (printingKey(b) === picked) - (printingKey(a) === picked) || cmp(locName(a.loc), locName(b.loc)))
       .map(i => copyRow(i, printingKey(i) === picked))
       .join(
         '',
-      )}${used.length ? `<p class="sub">Dans ${used.length > 1 ? 'les decks' : 'le deck'} ${used.map(d => `<a href="#deck-${esc(d.id)}" data-act="close">${esc(d.name)}</a>`).join(', ')}</p>` : ''}</section>
+      )}${used.length ? `<p class="sub">${$t('Dans {0} {1}', used.length > 1 ? $t('les decks') : $t('le deck'), used.map(d => `<a href="#deck-${esc(d.id)}" data-act="close">${esc(d.name)}</a>`).join(', '))}</p>` : ''}</section>
     ${legalBox()}</div></div>${moreBox()}`;
   }, 'wide card-dlg');
   loadNear();
@@ -1370,7 +1381,7 @@ function infoDlg(first) {
     <p class="kind">${esc(i.t)}${i.pt ? ` <b>${esc(i.pt)}</b>` : ''}</p>${i.x ? `<p class="txt">${symbols(i.x)}</p>` : ''}
     <p class="facts">${i.eur != null ? `<b>${E(i.eur)}</b>` : ''}<span>${i.sn ? `${esc(i.sn)}, n° ${esc(i.num)}` : ''}</span></p>
     ${deckActions()}
-    <section class="copies"><h3>Tu ne la possèdes pas</h3><button data-act="add-card" data-q="${esc(i.n.split(' // ')[0])}">${ico('plus')}L’ajouter à ma collection</button></section>
+    <section class="copies"><h3>${$t('Tu ne la possèdes pas')}</h3><button data-act="add-card" data-q="${esc(i.n.split(' // ')[0])}">${ico('plus')}${$t('L’ajouter à ma collection')}</button></section>
     ${legalBox()}</div></div>${moreBox()}`;
   }, 'wide card-dlg');
   loadNear();
@@ -1382,10 +1393,10 @@ function infoDlg(first) {
 const BONES = text =>
   `<p class="sub" role="status">${text}</p><div class="ncs" aria-hidden="true">${'<i class="bone face"></i>'.repeat(6)}</div>`;
 const PRINT_KINDS = [
-  ['', 'Toutes les éditions'],
-  ['art', 'Une par illustration'],
-  ['full', 'Pleine illustration'],
-  ['borderless', 'Sans bordure'],
+  ['', $t('Toutes les éditions')],
+  ['art', $t('Une par illustration')],
+  ['full', $t('Pleine illustration')],
+  ['borderless', $t('Sans bordure')],
 ];
 const PRINTS = 24; // Shown at once
 const printings = new Map(); // card and kind → { list, page, total, busy, failed }
@@ -1452,45 +1463,46 @@ function printHtml() {
   const tile = ({ c, items }) => {
     const i = items[0] ?? asItem(c),
       kinds = [...new Set(items.map(i => i.foil))].filter(f => f !== 'normal').map(f => label(FOILS, f).toLowerCase());
-    return `<button class="nc" data-act="print" ${items.length ? `data-id="${esc(i.id)}"` : `data-sid="${esc(c.id)}"`} aria-pressed="${printingKey(i) === on}"${zoom(i)}><span class="face">${pic(i)}</span><b>${esc(i.setn)}</b><small>n° ${esc(i.num)}${kinds.length ? ', ' + kinds.join(', ') : ''}</small><small>${items.length ? `×${N(sum(items, i => i.qty))}, ${esc(where({ items }))}` : c.eur != null ? E(c.eur) : 'Pas possédée'}</small></button>`;
+    return `<button class="nc" data-act="print" ${items.length ? `data-id="${esc(i.id)}"` : `data-sid="${esc(c.id)}"`} aria-pressed="${printingKey(i) === on}"${zoom(i)}><span class="face">${pic(i)}</span><b>${esc(i.setn)}</b><small>${$t('n° {0}', esc(i.num))}${kinds.length ? ', ' + kinds.join(', ') : ''}</small><small>${items.length ? `×${N(sum(items, i => i.qty))}, ${esc(where({ items }))}` : c.eur != null ? E(c.eur) : $t('Pas possédée')}</small></button>`;
   };
   const left = list.length > P.n || (P.all && x && !x.busy && !x.failed && x.page * 175 < x.total);
-  return `<div class="row"><div class="seg" role="group" aria-label="Impressions à montrer"><button data-act="prints" aria-pressed="${!P.all}">Les miennes (${N(own.length)})</button><button data-act="prints" data-all aria-pressed="${P.all}">Toutes</button></div>${P.all ? `<select data-print-kind aria-label="Genre d’impressions">${opt(PRINT_KINDS, P.kind)}</select>` : ''}</div>
+  return `<div class="row"><div class="seg" role="group" aria-label="${$t('Impressions à montrer')}"><button data-act="prints" aria-pressed="${!P.all}">${$t('Les miennes ({0})', N(own.length))}</button><button data-act="prints" data-all aria-pressed="${P.all}">${$t('Toutes')}</button></div>${P.all ? `<select data-print-kind aria-label="${$t('Genre d’impressions')}">${opt(PRINT_KINDS, P.kind)}</select>` : ''}</div>
   ${
     list.length
       ? `<div class="ncs">${list.slice(0, P.n).map(tile).join('')}</div>`
       : x?.busy || x?.failed
         ? ''
-        : `<p class="sub">${P.all ? 'Aucune impression de ce genre.' : 'Tu n’en possèdes aucune.'}</p>`
+        : `<p class="sub">${P.all ? $t('Aucune impression de ce genre.') : $t('Tu n’en possèdes aucune.')}</p>`
   }
-  ${x?.busy ? BONES('Recherche des impressions…') : ''}${x?.failed ? '<p>Scryfall est injoignable pour le moment. <button data-act="prints-more">Réessayer</button></p>' : ''}
-  ${left ? '<p><button data-act="prints-more">Voir plus</button></p>' : ''}`;
+  ${x?.busy ? BONES($t('Recherche des impressions…')) : ''}${x?.failed ? `<p>${$t('Scryfall est injoignable pour le moment.')} <button data-act="prints-more">${$t('Réessayer')}</button></p>` : ''}
+  ${left ? `<p><button data-act="prints-more">${$t('Voir plus')}</button></p>` : ''}`;
 }
 
 /* ---------- Legality of a card ---------- */
 const LEGAL = {
-  legal: ['✓', 'Légale'],
-  limited: ['!', 'Limitée'],
-  banned: ['✕', 'Bannie'],
-  no: ['–', 'Non légale'],
+  legal: ['✓', $t('Légale')],
+  limited: ['!', $t('Limitée')],
+  banned: ['✕', $t('Bannie')],
+  no: ['–', $t('Non légale')],
 };
 const legalBox = () => (dlgCard ? `<section id="legal">${legalHtml()}</section>` : '');
 function legalHtml() {
   const c = rulesK(dlgCard.k) ?? dlgCard.c;
   if (!c?.leg)
-    return '<h3>Où la jouer</h3><p class="sub">Légalité pas encore connue : les infos Scryfall de cette carte ne sont pas chargées.</p>';
+    return `<h3>${$t('Où la jouer')}</h3><p class="sub">${$t('Légalité pas encore connue : les infos Scryfall de cette carte ne sont pas chargées.')}</p>`;
   const all = [...FORMATS.filter(f => f[0] !== 'casual'), ...MORE_FORMATS].map(([f, name]) => [
       f,
       name,
       legality(c, f),
     ]),
     // Restricted means one copy, but in Duel Commander it is about leading the deck.
-    text = (f, s) => (s !== 'limited' ? LEGAL[s][1] : f === 'duel' ? 'Pas comme commandant' : 'Un seul exemplaire'),
+    text = (f, s) =>
+      s !== 'limited' ? LEGAL[s][1] : f === 'duel' ? $t('Pas comme commandant') : $t('Un seul exemplaire'),
     cell = ([f, name, s]) =>
-      `<li class="${s === 'legal' ? 'ok' : s}" title="${esc(name)} : ${text(f, s).toLowerCase()}"><i aria-hidden="true">${LEGAL[s][0]}</i>${esc(name)}<small${s === 'legal' || s === 'no' ? ' class="hid"' : ''}>${text(f, s)}</small></li>`,
+      `<li class="${s === 'legal' ? 'ok' : s}" title="${esc(name)}${$t(' : ')}${text(f, s).toLowerCase()}"><i aria-hidden="true">${LEGAL[s][0]}</i>${esc(name)}<small${s === 'legal' || s === 'no' ? ' class="hid"' : ''}>${text(f, s)}</small></li>`,
     may = all.filter(x => x[2] !== 'no'),
     no = all.filter(x => x[2] === 'no');
-  return `<h3>Où la jouer</h3>${may.length ? `<ul class="legal">${may.map(cell).join('')}</ul>` : '<p class="sub">Dans aucun format officiel.</p>'}${no.length && may.length ? `<ul class="legal none">${no.map(cell).join('')}</ul>` : ''}`;
+  return `<h3>${$t('Où la jouer')}</h3>${may.length ? `<ul class="legal">${may.map(cell).join('')}</ul>` : `<p class="sub">${$t('Dans aucun format officiel.')}</p>`}${no.length && may.length ? `<ul class="legal none">${no.map(cell).join('')}</ul>` : ''}`;
 }
 /* Bans change: what is known of the card shown is refreshed when it is more than a week old. */
 async function freshen() {
@@ -1517,7 +1529,7 @@ const nears = new Map(), // card → { links, combos, info, busy, edhrec, spellb
 let trail = []; // Cards seen before this one in the same dialog, to go back: { card, name, y: scroll position }
 const backBtn = () =>
   trail.length
-    ? `<button class="prev" data-act="near-back">${ico('back')}<span>Retour à ${esc(trail.at(-1).name)}</span></button>`
+    ? `<button class="prev" data-act="near-back">${ico('back')}<span>${$t('Retour à {0}', esc(trail.at(-1).name))}</span></button>`
     : '';
 const hasNear = () => dlgCard && !/\bBasic\b/.test(dlgCard.c?.t || '');
 const nearDeck = () => (page === 'deck' && S.decks.get(deckId)) || null;
@@ -1569,7 +1581,7 @@ function nearHtml() {
   const x = nears.get(dlgCard.k),
     d = nearDeck(),
     top = more => `<div class="row">${more}</div>`;
-  if (!x || x.busy) return BONES('Recherche des cartes et des combos…');
+  if (!x || x.busy) return BONES($t('Recherche des cartes et des combos…'));
   const fits = d ? sugFilter(d) : c => suggestible(c, 'casual', null, false),
     info = n => rulesK(frontKey(n)) ?? x.info.get(frontKey(n)),
     owned = n => ownedK(frontKey(n)).length > 0,
@@ -1581,16 +1593,22 @@ function nearHtml() {
     combos = (x.combos ?? []).filter(c => c.cards.every(keep)),
     more = (list, k, n) =>
       list.length > n
-        ? `<p><button data-act="near-more" data-k="${k}">${nearOpts[k] ? 'En montrer moins' : `Voir plus (${N(list.length - n)})`}</button></p>`
+        ? `<p><button data-act="near-more" data-k="${k}">${nearOpts[k] ? $t('En montrer moins') : $t('Voir plus ({0})', N(list.length - n))}</button></p>`
         : '',
     cut = (list, k, n) => (nearOpts[k] ? list : list.slice(0, n)),
-    none = (all, text) => `<p class="sub">${all.length ? 'Rien à montrer avec ces filtres.' : text}</p>`,
-    down = name => `<p>${name} est injoignable pour le moment. Rouvre la carte dans un instant.</p>`,
+    none = (all, text) => `<p class="sub">${all.length ? $t('Rien à montrer avec ces filtres.') : text}</p>`,
+    down = name => `<p>${$t('{0} est injoignable pour le moment. Rouvre la carte dans un instant.', name)}</p>`,
     state = n =>
-      inDeck(n) ? 'Dans le deck' : owned(n) ? 'Tu l’as' : info(n)?.eur != null ? E(info(n).eur) : 'Pas possédée';
+      inDeck(n)
+        ? $t('Dans le deck')
+        : owned(n)
+          ? $t('Tu l’as')
+          : info(n)?.eur != null
+            ? E(info(n).eur)
+            : $t('Pas possédée');
   const card1 = l => {
     const i = ownedK(frontKey(l.n))[0] ?? asItem(info(l.n));
-    return `<button class="nc" data-act="near" data-k="${esc(frontKey(l.n))}"${zoom(i)}><span class="face">${pic(i)}</span>${hueOf(i)}<b>${esc(title(i))}</b><small>${state(l.n)}, dans ${N(Math.round(l.rate * 100))} % de ses decks</small></button>`;
+    return `<button class="nc" data-act="near" data-k="${esc(frontKey(l.n))}"${zoom(i)}><span class="face">${pic(i)}</span>${hueOf(i)}<b>${esc(title(i))}</b><small>${$t('{0}, dans {1} % de ses decks', state(l.n), N(Math.round(l.rate * 100)))}</small></button>`;
   };
   const piece = n =>
     self(n)
@@ -1599,35 +1617,35 @@ function nearHtml() {
         ? `<button class="lnk" data-act="near" data-k="${esc(frontKey(n))}"${zoom(ownedK(frontKey(n))[0] ?? asItem(info(n)))}>${esc(n)}</button> <small>(${state(n).toLowerCase()})</small>`
         : esc(n);
   return `${top(
-    `${tgl('near-own', nearOpts.own, 'Mes cartes seulement')}${d && d.format !== 'casual' ? tgl('near-id', B.id, 'Cartes légales seulement', ' title="Autorisées dans le format et les couleurs du deck"') : ''}${tgl('near-edhrec', pref.edhrec !== '0', 'Utiliser EDHREC', ' title="Envoie à EDHREC le nom de la carte"')}`,
+    `${tgl('near-own', nearOpts.own, $t('Mes cartes seulement'))}${d && d.format !== 'casual' ? tgl('near-id', B.id, $t('Cartes légales seulement'), ` title="${$t('Autorisées dans le format et les couleurs du deck')}"`) : ''}${tgl('near-edhrec', pref.edhrec !== '0', $t('Utiliser EDHREC'), ` title="${$t('Envoie à EDHREC le nom de la carte')}"`)}`,
   )}
   ${
     pref.edhrec === '0'
       ? ''
-      : `<h4>Souvent jouées avec elle</h4>${
+      : `<h4>${$t('Souvent jouées avec elle')}</h4>${
           !x.links
             ? down('EDHREC')
             : links.length
               ? `<div class="ncs">${cut(links, 'cards', 12).map(card1).join('')}</div>${more(links, 'cards', 12)}`
               : none(
                   x.links,
-                  'Aucune carte ne lui est particulièrement associée : elle est trop rare, ou jouée partout.',
+                  $t('Aucune carte ne lui est particulièrement associée : elle est trop rare, ou jouée partout.'),
                 )
         }`
   }
-  <h4>Combos avec elle</h4>${
+  <h4>${$t('Combos avec elle')}</h4>${
     !x.combos
       ? down('Commander Spellbook')
       : combos.length
         ? `<ul class="have">${cut(combos, 'combos', 5)
             .map(
               c =>
-                `<li>${c.cards.map(piece).join(' + ')}${c.also.length ? ` + ${esc(c.also.join(' + '))}` : ''}<br><small>${esc(c.gives.slice(0, 4).join(', '))}. <a href="https://commanderspellbook.com/combo/${esc(c.id)}/" target="_blank" rel="noopener noreferrer">Voir le combo</a></small></li>`,
+                `<li>${c.cards.map(piece).join(' + ')}${c.also.length ? ` + ${esc(c.also.join(' + '))}` : ''}<br><small>${esc(c.gives.slice(0, 4).join(', '))}. <a href="https://commanderspellbook.com/combo/${esc(c.id)}/" target="_blank" rel="noopener noreferrer">${$t('Voir le combo')}</a></small></li>`,
             )
             .join('')}</ul>${more(combos, 'combos', 5)}`
-        : none(x.combos, 'Aucun combo connu.')
+        : none(x.combos, $t('Aucun combo connu.'))
   }
-  <p class="sub">D’après EDHREC et Commander Spellbook, donc surtout des decks Commander. Seul le nom de la carte leur est envoyé.</p>`;
+  <p class="sub">${$t('D’après EDHREC et Commander Spellbook, donc surtout des decks Commander. Seul le nom de la carte leur est envoyé.')}</p>`;
 }
 /* Shows another card in the same dialog. id: copy to show, c: its details if it is not owned. */
 function openCard({ k, id, c }, y = 0) {
@@ -1641,18 +1659,17 @@ function openCard({ k, id, c }, y = 0) {
 
 /* ---------- Manual add ---------- */
 let found = [];
-const FIND_HINT =
-  '<p class="sub">Tape les premières lettres du nom, puis touche la bonne édition : elle s’ajoute aussitôt.</p>';
+const FIND_HINT = `<p class="sub">${$t('Tape les premières lettres du nom, puis touche la bonne édition : elle s’ajoute aussitôt.')}</p>`;
 function addDlg(q = '') {
   dlgRender = null;
   dlgCard = null;
   found = [];
   const loc = S.locations.has(F.loc) && page === 'cards' ? F.loc : pref.aloc;
   openDlg(
-    `<h2>Ajouter une carte</h2><form id="find"><div class="find">${ico('search')}<input id="find-q" type="search" placeholder="Nom français ou anglais" value="${esc(q)}" aria-label="Nom de la carte" autocomplete="off" spellcheck="false" required></div></form>
-  <div class="panel opts"><label>Ranger dans<select id="a-loc">${locOpts(loc, locs().length ? [] : [['+', 'Ma collection']])}</select></label><label>Nombre<input id="a-qty" type="number" min="1" max="999" value="1"></label><label>Langue<select id="a-lang">${opt(LANGS, pref.alang || 'fr')}</select></label><label>Finition<select id="a-foil">${opt(FOILS, 'normal')}</select></label><label>État<select id="a-cond">${opt(CONDS, 'near_mint')}</select></label></div>
+    `<h2>${$t('Ajouter une carte')}</h2><form id="find"><div class="find">${ico('search')}<input id="find-q" type="search" placeholder="${$t('Nom français ou anglais')}" value="${esc(q)}" aria-label="${$t('Nom de la carte')}" autocomplete="off" spellcheck="false" required></div></form>
+  <div class="panel opts"><label>${$t('Ranger dans')}<select id="a-loc">${locOpts(loc, locs().length ? [] : [['+', $t('Ma collection')]])}</select></label><label>${$t('Nombre')}<input id="a-qty" type="number" min="1" max="999" value="1"></label><label>${$t('Langue')}<select id="a-lang">${opt(LANGS, pref.alang || 'fr')}</select></label><label>${$t('Finition')}<select id="a-foil">${opt(FOILS, 'normal')}</select></label><label>${$t('État')}<select id="a-cond">${opt(CONDS, 'near_mint')}</select></label></div>
   <div id="res">${FIND_HINT}</div>
-  <footer class="sub"><span>Beaucoup de cartes à ajouter ? <button class="lnk" data-act="import">Importe un fichier CSV</button></span>${SYNTAX_MORE()}</footer>`,
+  <footer class="sub"><span>${$t('Beaucoup de cartes à ajouter ?')} <button class="lnk" data-act="import">${$t('Importe un fichier CSV')}</button></span>${SYNTAX_MORE()}</footer>`,
     'wide',
   );
   const el = $('#find-q');
@@ -1668,7 +1685,7 @@ async function findNow() {
     q = $('#find-q').value.trim(),
     n = ++findN;
   if (q.length < 2) return void (box.innerHTML = FIND_HINT);
-  if (!found.length) box.innerHTML = BONES('Recherche…');
+  if (!found.length) box.innerHTML = BONES($t('Recherche…'));
   box.classList.add('busy');
   let html;
   try {
@@ -1678,8 +1695,12 @@ async function findNow() {
     if (n !== findN) return; // The name was changed meanwhile
     found = r.list;
     html = found.length
-      ? `${resultNotes(r)}<div class="grid small">${found.map((c, n) => `<article class="card"><button class="face" data-act="add-it" data-n="${n}" aria-label="Ajouter ${esc(c.n)}, ${esc(c.sn)}"><span class="ph" data-c="${bucketC(c)}"><b>${esc(c.n)}</b></span>${c.img ? `<img src="${esc(c.img)}" alt="" loading="lazy">` : ''}<span class="add">${ico('plus')}Ajouter</span></button><b class="nm">${esc(c.sn)}</b><small>n° ${esc(c.num)}${c.eur != null ? ' · ' + E(c.eur) : ''}</small></article>`).join('')}</div>`
-      : blank('search', `Aucune carte pour « ${esc(q)} »`, 'Vérifie l’orthographe, ou essaie le nom anglais.');
+      ? `${resultNotes(r)}<div class="grid small">${found.map((c, n) => `<article class="card"><button class="face" data-act="add-it" data-n="${n}" aria-label="${$t('Ajouter {0}, {1}', esc(c.n), esc(c.sn))}"><span class="ph" data-c="${bucketC(c)}"><b>${esc(c.n)}</b></span>${c.img ? `<img src="${esc(c.img)}" alt="" loading="lazy">` : ''}<span class="add">${ico('plus')}${$t('Ajouter')}</span></button><b class="nm">${esc(c.sn)}</b><small>${$t('n° {0}', esc(c.num))}${c.eur != null ? ' · ' + E(c.eur) : ''}</small></article>`).join('')}</div>`
+      : blank(
+          'search',
+          $t('Aucune carte pour « {0} »', esc(q)),
+          $t('Vérifie l’orthographe, ou essaie le nom anglais.'),
+        );
   } catch (e) {
     if (n !== findN) return;
     found = [];
@@ -1696,17 +1717,17 @@ async function searchScryfall(q, unique, order = 'released', more = '') {
 }
 const resultNotes = r =>
   [
-    ...r.warnings.map(w => `Scryfall : ${w}`),
+    ...r.warnings.map(w => $t('Scryfall : {0}', w)),
     ...(r.total > r.list.length
-      ? [`${N(r.list.length)} premiers résultats sur ${N(r.total)}. Ajoute un critère pour affiner.`]
+      ? [$t('{0} premiers résultats sur {1}. Ajoute un critère pour affiner.', N(r.list.length), N(r.total))]
       : []),
   ]
     .map(x => `<p class="sub">${esc(x)}</p>`)
     .join('');
 const searchError = e =>
   e.details
-    ? `<p>Scryfall n’a pas compris cette recherche : ${esc(e.details)}</p>`
-    : '<p>Scryfall est injoignable pour le moment. Réessaie dans un instant.</p>';
+    ? `<p>${$t('Scryfall n’a pas compris cette recherche : {0}', esc(e.details))}</p>`
+    : `<p>${$t('Scryfall est injoignable pour le moment. Réessaie dans un instant.')}</p>`;
 const nameQuery = q =>
   q
     .replace(/["\\]/g, ' ')
@@ -1730,7 +1751,7 @@ async function findCards(q) {
 
 /* ---------- Import ---------- */
 let imp = null;
-const UNSORTED = 'À ranger';
+const UNSORTED = $t('À ranger');
 async function readFiles(files) {
   const rows = [],
     names = [],
@@ -1742,7 +1763,7 @@ async function readFiles(files) {
     const r = readCollection(await f.text());
     if (!r) {
       toast(
-        `${f.name} : format non reconnu. Formats acceptés : ${FILE_FORMATS.map(x => x.label).join(', ')}.`,
+        $t('{0} : format non reconnu. Formats acceptés : {1}.', f.name, FILE_FORMATS.map(x => x.label).join(', ')),
         false,
         9000,
       );
@@ -1868,61 +1889,66 @@ function importHtml() {
   const modes = [
     [
       'missing',
-      'Compléter',
-      'seules les cartes que tu n’as pas encore sont ajoutées. Celles déjà rangées ne bougent pas.',
+      $t('Compléter'),
+      $t('seules les cartes que tu n’as pas encore sont ajoutées. Celles déjà rangées ne bougent pas.'),
     ],
-    ['add', 'Ajouter', 'les cartes du fichier s’additionnent à celles déjà là. Pour un nouveau lot scanné.'],
+    ['add', $t('Ajouter'), $t('les cartes du fichier s’additionnent à celles déjà là. Pour un nouveau lot scanné.')],
     ...(imp.located
       ? [
           [
             'sync',
-            'Mettre à jour les emplacements du fichier',
-            'leur contenu devient exactement celui du fichier, les autres ne bougent pas. Pour réimporter un export plus récent.',
+            $t('Mettre à jour les emplacements du fichier'),
+            $t(
+              'leur contenu devient exactement celui du fichier, les autres ne bougent pas. Pour réimporter un export plus récent.',
+            ),
           ],
         ]
       : []),
     [
       'all',
-      'Tout remplacer',
-      `la collection entière devient ce fichier. Tes decks sont gardés${imp.located ? '' : ', mais tes rangements actuels sont perdus'}.`,
+      $t('Tout remplacer'),
+      $t(
+        'la collection entière devient ce fichier. Tes decks sont gardés{0}.',
+        imp.located ? '' : $t(', mais tes rangements actuels sont perdus'),
+      ),
     ],
   ];
   const twice = imp.mode === 'sync' ? importedTwice() : 0;
   const note = imp.located
     ? now
       ? ''
-      : '<p>Chaque classeur du fichier devient un emplacement.</p>'
-    : '<p>Ce format n’indique pas où les cartes sont rangées. Elles arrivent au même endroit, puis tu les déplaces où tu veux.</p>';
+      : `<p>${$t('Chaque classeur du fichier devient un emplacement.')}</p>`
+    : `<p>${$t('Ce format n’indique pas où les cartes sont rangées. Elles arrivent au même endroit, puis tu les déplaces où tu veux.')}</p>`;
   const row = (
     b,
     n,
-  ) => `<tr><td class="cc"><input type="checkbox" data-act="imp-on" data-n="${n}"${b.on ? ' checked' : ''} aria-label="Importer ${esc(b.src)}"></td>
-    <td>${imp.located ? esc(b.src) : 'Toutes les cartes'}</td><td class="nr">${N(sum(b.rows, r => r.qty))}</td>
-    <td><select data-imp="${n}" aria-label="Destination de ${esc(b.src)}">${locOpts(b.to, [['+', 'Nouvel emplacement…']])}</select>${b.to === '+' ? `<input data-imp-name="${n}" value="${esc(b.name)}" maxlength="80" aria-label="Nom du nouvel emplacement">` : ''}</td></tr>`;
+  ) => `<tr><td class="cc"><input type="checkbox" data-act="imp-on" data-n="${n}"${b.on ? ' checked' : ''} aria-label="${$t('Importer {0}', esc(b.src))}"></td>
+    <td>${imp.located ? esc(b.src) : $t('Toutes les cartes')}</td><td class="nr">${N(sum(b.rows, r => r.qty))}</td>
+    <td><select data-imp="${n}" aria-label="${$t('Destination de {0}', esc(b.src))}">${locOpts(b.to, [['+', $t('Nouvel emplacement…')]])}</select>${b.to === '+' ? `<input data-imp-name="${n}" value="${esc(b.name)}" maxlength="80" aria-label="${$t('Nom du nouvel emplacement')}">` : ''}</td></tr>`;
   const list = p.added
     .slice(0, MAX_LISTED)
     .map(
       r =>
         `<li>${r.qty} × ${esc(r.name)} <small>${esc(r.setn || r.setc)} ${esc(r.num)}${r.foil !== 'normal' ? ', ' + label(FOILS, r.foil).toLowerCase() : ''}</small></li>`,
     );
-  return `<h2>Importer ${pl(total, 'carte')}</h2><p class="sub">${esc(imp.names.join(', '))}${imp.skipped ? ` · ${pl(imp.skipped, 'ligne illisible ignorée', 'lignes illisibles ignorées')}` : ''}</p>
-  <fieldset><legend>Que faire de ces cartes</legend>${now ? modes.map(([k, a, b]) => `<label class="opt"><input type="radio" name="mode" value="${k}" data-act="imp-mode"${imp.mode === k ? ' checked' : ''}><span><b>${a}</b> : ${b}</span></label>`).join('') : ''}${note}</fieldset>
-  <div class="scroll"><table class="bins"><thead><tr><th></th><th>Dans le fichier</th><th class="nr">Cartes</th><th>${imp.mode === 'missing' ? 'Ranger les nouvelles dans' : 'Ranger dans'}</th></tr></thead><tbody>${imp.bins.map(row).join('')}</tbody></table></div>
-  <p class="sumup"><b>${N(now)} → ${N(now + p.plus - p.minus)} cartes</b> (${N(p.plus)} en plus, ${N(p.minus)} en moins)</p>
-  ${twice ? `<p class="warn">${pl(twice, 'carte')} du fichier ${twice > 1 ? 'sont déjà rangées' : 'est déjà rangée'} ailleurs dans ta collection, par exemple avec un deck monté. ${twice > 1 ? 'Elles seraient comptées' : 'Elle serait comptée'} deux fois. <button data-act="imp-missing">Compléter sans doublon</button></p>` : ''}
-  ${p.absent ? `<p class="sub">${pl(p.absent, 'carte')} de ta collection ${p.absent > 1 ? 'ne sont pas' : 'n’est pas'} dans ce fichier. ${p.absent > 1 ? 'Elles sont gardées' : 'Elle est gardée'}.</p>` : ''}
-  ${now && list.length ? `<details><summary>Voir les cartes ajoutées</summary><ul class="added">${list.join('')}${p.added.length > MAX_LISTED ? `<li>et ${N(p.added.length - MAX_LISTED)} autres lignes</li>` : ''}</ul></details>` : ''}
-  <div class="row end"><button data-act="close">Annuler</button><button class="hot" data-act="imp-go"${p.plus + p.minus ? '' : ' disabled'}>Importer</button></div>`;
+  return `<h2>${$t('Importer {0}', pl(total, 'carte'))}</h2><p class="sub">${esc(imp.names.join(', '))}${imp.skipped ? ` · ${pl(imp.skipped, 'ligne illisible ignorée', 'lignes illisibles ignorées')}` : ''}</p>
+  <fieldset><legend>${$t('Que faire de ces cartes')}</legend>${now ? modes.map(([k, a, b]) => `<label class="opt"><input type="radio" name="mode" value="${k}" data-act="imp-mode"${imp.mode === k ? ' checked' : ''}><span><b>${a}</b>${$t(' : ')}${b}</span></label>`).join('') : ''}${note}</fieldset>
+  <div class="scroll"><table class="bins"><thead><tr><th></th><th>${$t('Dans le fichier')}</th><th class="nr">${$t('Cartes')}</th><th>${imp.mode === 'missing' ? $t('Ranger les nouvelles dans') : $t('Ranger dans')}</th></tr></thead><tbody>${imp.bins.map(row).join('')}</tbody></table></div>
+  <p class="sumup"><b>${$t('{0} → {1} cartes', N(now), N(now + p.plus - p.minus))}</b> ${$t('({0} en plus, {1} en moins)', N(p.plus), N(p.minus))}</p>
+  ${twice ? `<p class="warn">${$t('{0} du fichier {1} ailleurs dans ta collection, par exemple avec un deck monté. {2} deux fois.', pl(twice, 'carte'), twice > 1 ? $t('sont déjà rangées') : $t('est déjà rangée'), twice > 1 ? $t('Elles seraient comptées') : $t('Elle serait comptée'))} <button data-act="imp-missing">${$t('Compléter sans doublon')}</button></p>` : ''}
+  ${p.absent ? `<p class="sub">${$t('{0} de ta collection {1} dans ce fichier. {2}.', pl(p.absent, 'carte'), p.absent > 1 ? $t('ne sont pas') : $t('n’est pas'), p.absent > 1 ? $t('Elles sont gardées') : $t('Elle est gardée'))}</p>` : ''}
+  ${now && list.length ? `<details><summary>${$t('Voir les cartes ajoutées')}</summary><ul class="added">${list.join('')}${p.added.length > MAX_LISTED ? `<li>${$t('et {0} autres lignes', N(p.added.length - MAX_LISTED))}</li>` : ''}</ul></details>` : ''}
+  <div class="row end"><button data-act="close">${$t('Annuler')}</button><button class="hot" data-act="imp-go"${p.plus + p.minus ? '' : ' disabled'}>${$t('Importer')}</button></div>`;
 }
 
 /* ---------- Locations page ---------- */
 function pageLocs() {
   const by = groupBy(items(), i => i.loc),
     worth = l => sum(l, i => i.qty * price(i)),
-    create = `<button data-act="new-loc">${ico('plus')}Nouvel emplacement</button>`;
-  document.title = 'Emplacements';
+    create = `<button data-act="new-loc">${ico('plus')}${$t('Nouvel emplacement')}</button>`;
+  document.title = $t('Emplacements');
   $('#main').innerHTML =
-    `${head(sharesOf(items()), 'locations', '<h1>Emplacements</h1><p>Où tes cartes sont rangées : classeurs, boîtes, decks montés</p>', S.locations.size && create)}
+    `${head(sharesOf(items()), 'locations', `<h1>${$t('Emplacements')}</h1><p>${$t('Où tes cartes sont rangées : classeurs, boîtes, decks montés')}</p>`, S.locations.size && create)}
   ${
     S.locations.size
       ? `<div class="boxes">${locs()
@@ -1936,14 +1962,16 @@ function pageLocs() {
             return `<article class="box"><div class="peek" aria-hidden="true">${top.map(i => `<span class="face">${pic(i)}</span>`).join('')}</div><div class="front">${strip(sharesOf(it))}<h2><a href="#location-${esc(l.id)}">${esc(l.name)}</a></h2><p>${pl(
               sum(it, i => i.qty),
               'carte',
-            )} · ${E(worth(it))}</p>${d.length ? `<p class="tag">${ico('deck')}${d.map(x => esc(x.name)).join(', ')}</p>` : ''}${l.note ? `<p class="note">${esc(l.note)}</p>` : ''}<button class="ghost" data-act="edit-loc" data-id="${esc(l.id)}" aria-label="Modifier ${esc(l.name)}" title="Modifier">${ico('edit')}</button></div></article>`;
+            )} · ${E(worth(it))}</p>${d.length ? `<p class="tag">${ico('deck')}${d.map(x => esc(x.name)).join(', ')}</p>` : ''}${l.note ? `<p class="note">${esc(l.note)}</p>` : ''}<button class="ghost" data-act="edit-loc" data-id="${esc(l.id)}" aria-label="${$t('Modifier {0}', esc(l.name))}" title="${$t('Modifier')}">${ico('edit')}</button></div></article>`;
           })
           .join('')}</div>`
       : blank(
           'box',
-          'Aucun emplacement pour l’instant',
-          'Un emplacement est un endroit réel : une boîte, un classeur, une étagère. Il te dit où aller chercher une carte. Un import ManaBox les crée tout seul.',
-          `<button class="hot" data-act="new-loc">${ico('plus')}Créer un emplacement</button><button data-act="import">${ico('import')}Importer un fichier CSV</button>`,
+          $t('Aucun emplacement pour l’instant'),
+          $t(
+            'Un emplacement est un endroit réel : une boîte, un classeur, une étagère. Il te dit où aller chercher une carte. Un import ManaBox les crée tout seul.',
+          ),
+          `<button class="hot" data-act="new-loc">${ico('plus')}${$t('Créer un emplacement')}</button><button data-act="import">${ico('import')}${$t('Importer un fichier CSV')}</button>`,
         )
   }`;
 }
@@ -1953,16 +1981,16 @@ async function editLoc(id) {
     n = sum(it, i => i.qty),
     others = locs().filter(x => x.id !== id);
   const r = await ask(
-    'Modifier l’emplacement',
-    `<label>Nom<input name="name" required maxlength="80" value="${esc(l.name)}"></label><label>Note (étagère, couleur de la boîte…)<input name="note" maxlength="200" value="${esc(l.note)}"></label>
-  <label>Et aussi<select name="do">${opt([['', 'Garder l’emplacement'], ...(n && others.length ? others.map(o => ['m' + o.id, `Verser ses ${N(n)} cartes dans « ${o.name} » et le supprimer`]) : []), ['del', n ? `Supprimer l’emplacement et ses ${N(n)} cartes` : 'Supprimer l’emplacement']], '')}</select></label>`,
-    'Enregistrer',
+    $t('Modifier l’emplacement'),
+    `<label>${$t('Nom')}<input name="name" required maxlength="80" value="${esc(l.name)}"></label><label>${$t('Note (étagère, couleur de la boîte…)')}<input name="note" maxlength="200" value="${esc(l.note)}"></label>
+  <label>${$t('Et aussi')}<select name="do">${opt([['', $t('Garder l’emplacement')], ...(n && others.length ? others.map(o => ['m' + o.id, $t('Verser ses {0} cartes dans « {1} » et le supprimer', N(n), o.name)]) : []), ['del', n ? $t('Supprimer l’emplacement et ses {0} cartes', N(n)) : $t('Supprimer l’emplacement')]], '')}</select></label>`,
+    $t('Enregistrer'),
   );
   if (!r) return;
   if (!r.do)
     return apply(
       { locations: { put: [{ ...l, name: r.name.trim() || l.name, note: r.note.trim() || null }] } },
-      'Emplacement enregistré',
+      $t('Emplacement enregistré'),
     );
   const m = merger(),
     decks = { put: [...S.decks.values()].filter(d => d.loc === id).map(d => ({ ...d, loc: null })) };
@@ -1973,7 +2001,7 @@ async function editLoc(id) {
   if (F.loc === id) F.loc = '';
   if (location.hash === '#location-' + id) history.replaceState(null, '', '#locations');
   page = route().page;
-  apply({ ...m.patch, locations: { del: [id] }, decks }, `« ${l.name} » supprimé`);
+  apply({ ...m.patch, locations: { del: [id] }, decks }, $t('« {0} » supprimé', l.name));
 }
 
 /* ---------- Decks ---------- */
@@ -2076,11 +2104,11 @@ function deckWarnings(d, chk) {
     l
       .slice(0, 8)
       .map(c => `<button class="lnk" data-act="d-find" data-c="${esc(cid(c))}">${esc(nameK(c))}</button>`)
-      .join(', ') + (l.length > 8 ? ` et ${N(l.length - 8)} de plus` : '');
+      .join(', ') + (l.length > 8 ? ` ${$t('et {0} de plus', N(l.length - 8))}` : '');
   const rows = [
     ...(deckSize(d) < goalSize(d) ? [] : chk.notes.map(esc)), // The count at the top already tells what is missing
-    ...[...by].map(([t, l]) => `<b class="bad">${esc(t)}</b> : ${links(l)}`),
-    ...(chk.unknown.length ? [`Légalité pas encore vérifiée : ${links(chk.unknown)}`] : []),
+    ...[...by].map(([t, l]) => `<b class="bad">${esc(t)}</b>${$t(' : ')}${links(l)}`),
+    ...(chk.unknown.length ? [$t('Légalité pas encore vérifiée : {0}', links(chk.unknown))] : []),
   ];
   return rows.length && d.cards.length
     ? `<ul class="warn${chk.problems.size ? ' hard' : ''}">${rows.map(x => `<li>${x}</li>`).join('')}</ul>`
@@ -2099,13 +2127,13 @@ function deckState(d, al, chk) {
     bad = chk.problems.size,
     goal = goalSize(d),
     n = deckSize(d);
-  if (!d.cards.length) return ['', 'info', 'Vide : ajoute des cartes'];
+  if (!d.cards.length) return ['', 'info', $t('Vide : ajoute des cartes')];
   if (bad) return ['bad', 'alert', pl(bad, 'carte illégale', 'cartes illégales')];
-  if (goal && n < goal) return ['', 'edit', `Encore ${pl(goal - n, 'carte')} à choisir`];
+  if (goal && n < goal) return ['', 'edit', $t('Encore {0} à choisir', pl(goal - n, 'carte'))];
   if (miss) return ['', 'info', pl(miss, 'carte manquante', 'cartes manquantes')];
-  if (!d.loc) return ['', 'box', 'Tu as tout pour le monter'];
-  if (pick) return ['', 'box', `${pl(pick, 'carte')} à sortir`];
-  return ['ok', 'check', 'Monté et complet'];
+  if (!d.loc) return ['', 'box', $t('Tu as tout pour le monter')];
+  if (pick) return ['', 'box', $t('{0} à sortir', pl(pick, 'carte'))];
+  return ['ok', 'check', $t('Monté et complet')];
 }
 const goalSize = d => (d.format === 'commander' ? 100 : d.format === 'casual' ? 0 : 60);
 /* Illustration alone, to dress a deck. */
@@ -2117,12 +2145,12 @@ const coverOf = d =>
   d.cards.find(c => c.z === 'cmd') || d.cards.find(c => typeOfCard(infoK(c.k)) !== 'Land') || d.cards[0];
 const mixOf = d => d.cards.map(c => [infoK(c.k)?.ci, c.q]);
 function pageDecks() {
-  const create = `<button class="hot" data-act="new-deck">${ico('plus')}Nouveau deck</button>`;
-  document.title = 'Decks';
+  const create = `<button class="hot" data-act="new-deck">${ico('plus')}${$t('Nouveau deck')}</button>`;
+  document.title = $t('Decks');
   $('#main').innerHTML = `${head(
     colorShares([...S.decks.values()].flatMap(mixOf)),
     'decks',
-    `<h1>Decks</h1><p>${S.decks.size ? pl(S.decks.size, 'deck') : 'Construits avec ce que tu possèdes'}</p>`,
+    `<h1>${$t('Decks')}</h1><p>${S.decks.size ? pl(S.decks.size, 'deck') : $t('Construits avec ce que tu possèdes')}</p>`,
     S.decks.size && create,
   )}
   ${
@@ -2134,14 +2162,16 @@ function pageDecks() {
               cov = coverOf(d),
               art = cov && artK(cov),
               [tone, icon, text] = deckState(d, al, checkOf(d));
-            return `<a class="deck" href="#deck-${esc(d.id)}"><span class="art" data-c="${cov ? bucketC(infoK(cov.k)) : ''}">${art ? `<img src="${esc(art)}" alt="" loading="lazy">` : ''}<span class="ids">${dots(identity(d))}</span></span>${strip(colorShares(mixOf(d)))}<span class="body"><b>${esc(d.name)}</b><small>${label(FORMATS, d.format)} · ${pl(deckSize(d), 'carte')} · ${d.loc ? esc(locName(d.loc)) : 'virtuel'}</small><span class="state ${tone}">${ico(icon)}${text}</span></span></a>`;
+            return `<a class="deck" href="#deck-${esc(d.id)}"><span class="art" data-c="${cov ? bucketC(infoK(cov.k)) : ''}">${art ? `<img src="${esc(art)}" alt="" loading="lazy">` : ''}<span class="ids">${dots(identity(d))}</span></span>${strip(colorShares(mixOf(d)))}<span class="body"><b>${esc(d.name)}</b><small>${label(FORMATS, d.format)} · ${pl(deckSize(d), 'carte')} · ${d.loc ? esc(locName(d.loc)) : $t('virtuel')}</small><span class="state ${tone}">${ico(icon)}${text}</span></span></a>`;
           })
           .join('')}</div>`
       : blank(
           'deck',
-          'Ton premier deck commence ici',
-          'Pars d’une liste copiée de Moxfield, d’une boîte où un deck est déjà rangé, ou d’une page blanche. Tu verras aussitôt ce que tu possèdes et ce qu’il te manque.',
-          `${create}${S.items.size ? '<a class="btn" href="#stats">Voir mes commandants possibles</a>' : ''}`,
+          $t('Ton premier deck commence ici'),
+          $t(
+            'Pars d’une liste copiée de Moxfield, d’une boîte où un deck est déjà rangé, ou d’une page blanche. Tu verras aussitôt ce que tu possèdes et ce qu’il te manque.',
+          ),
+          `${create}${S.items.size ? `<a class="btn" href="#stats">${$t('Voir mes commandants possibles')}</a>` : ''}`,
         )
   }`;
 }
@@ -2157,22 +2187,21 @@ function gather(d, loc, fromDecks) {
     }
   return { patch: m.patch, n };
 }
-const FROM_DECKS =
-  '<label class="opt"><input type="checkbox" name="busy"><span>Prendre aussi celles qui sont dans d’autres decks montés</span></label>';
+const FROM_DECKS = `<label class="opt"><input type="checkbox" name="busy"><span>${$t('Prendre aussi celles qui sont dans d’autres decks montés')}</span></label>`;
 async function mountDeck(d) {
   const r = await ask(
-    `Monter « ${d.name} »`,
-    `<p>Les cartes du deck sont rangées ensemble dans un emplacement.</p>
-  <label>Rangé dans<select name="loc">${locOpts('+', [NEW_LOC])}</select></label>
-  <label class="opt"><input type="checkbox" name="move" checked><span>Y déplacer les cartes du deck que tu possèdes. Décoche pour les sortir une à une avec l’onglet « À sortir ».</span></label>${FROM_DECKS}`,
-    'Monter',
+    $t('Monter « {0} »', d.name),
+    `<p>${$t('Les cartes du deck sont rangées ensemble dans un emplacement.')}</p>
+  <label>${$t('Rangé dans')}<select name="loc">${locOpts('+', [NEW_LOC])}</select></label>
+  <label class="opt"><input type="checkbox" name="move" checked><span>${$t('Y déplacer les cartes du deck que tu possèdes. Décoche pour les sortir une à une avec l’onglet « À sortir ».')}</span></label>${FROM_DECKS}`,
+    $t('Monter'),
   );
   if (!r) return;
   const { loc, add } = deckLoc({ kind: 'stored', loc: r.loc }, d.name),
     g = r.move ? gather(d, loc, r.busy) : { patch: {}, n: 0 };
   apply(
     { ...(add && { locations: { put: [add] } }), decks: { put: [{ ...d, loc }] }, ...g.patch },
-    `Deck monté${g.n ? `, ${pl(g.n, 'carte')} ${g.n > 1 ? 'déplacées' : 'déplacée'}` : ''}`,
+    `${$t('Deck monté')}${g.n ? `, ${pl(g.n, 'carte')} ${g.n > 1 ? $t('déplacées') : $t('déplacée')}` : ''}`,
   );
 }
 async function unmountDeck(d) {
@@ -2181,20 +2210,20 @@ async function unmountDeck(d) {
     n = sum(it, i => i.qty),
     others = locs().filter(x => x.id !== d.loc);
   const r = await ask(
-    `Démonter « ${d.name} »`,
-    `<p>Le deck redevient virtuel : sa liste ne change pas.</p>${
+    $t('Démonter « {0} »', d.name),
+    `<p>${$t('Le deck redevient virtuel : sa liste ne change pas.')}</p>${
       n
-        ? `<label>Les ${pl(n, 'carte')} de « ${esc(l?.name)} »<select name="loc">${opt([['', 'Restent où elles sont'], ...others.map(o => [o.id, `Vont dans « ${o.name} »`]), ['+', 'Vont dans un nouvel emplacement…']], '')}</select></label>
-  <label class="newloc">Nom du nouvel emplacement<input name="newName" maxlength="80"></label>
-  <p class="sub">Si elles changent d’endroit, l’emplacement « ${esc(l?.name)} » est vide et disparaît.</p>`
+        ? `<label>${$t('Les {0} de « {1} »', pl(n, 'carte'), esc(l?.name))}<select name="loc">${opt([['', $t('Restent où elles sont')], ...others.map(o => [o.id, $t('Vont dans « {0} »', o.name)]), ['+', $t('Vont dans un nouvel emplacement…')]], '')}</select></label>
+  <label class="newloc">${$t('Nom du nouvel emplacement')}<input name="newName" maxlength="80"></label>
+  <p class="sub">${$t('Si elles changent d’endroit, l’emplacement « {0} » est vide et disparaît.', esc(l?.name))}</p>`
         : ''
     }`,
-    'Démonter',
+    $t('Démonter'),
   );
   if (!r) return;
   const P = { decks: { put: [{ ...d, loc: null }] } };
   if (r.loc) {
-    if (r.loc === '+' && !r.newName.trim()) return toast('Il faut un nom pour le nouvel emplacement');
+    if (r.loc === '+' && !r.newName.trim()) return toast($t('Il faut un nom pour le nouvel emplacement'));
     const add = r.loc === '+' ? newLoc(r.newName.trim()) : null,
       loc = add?.id ?? r.loc,
       m = merger();
@@ -2206,14 +2235,14 @@ async function unmountDeck(d) {
     P.decks.put = [...S.decks.values()].filter(x => x.loc === d.loc).map(x => ({ ...x, loc: null }));
     Object.assign(P, m.patch);
   }
-  apply(P, 'Deck démonté');
+  apply(P, $t('Deck démonté'));
 }
-const NEW_LOC = ['+', 'Nouvel emplacement au nom du deck'];
+const NEW_LOC = ['+', $t('Nouvel emplacement au nom du deck')];
 /* Virtual or stored: the location is only asked for a stored deck. */
-const deckKind = (loc, more = '') => `<fieldset><legend>Ce deck est</legend>
-  <label class="opt"><input type="radio" name="kind" value="virtual"${loc ? '' : ' checked'}><span><b>Virtuel</b> : une liste, par exemple un deck construit sur Moxfield. Tes cartes ne bougent pas.</span></label>
-  <label class="opt"><input type="radio" name="kind" value="stored"${loc ? ' checked' : ''}><span><b>Monté en vrai</b> : ses cartes sont rangées ensemble dans un emplacement.</span></label>
-  <div class="stored"><label>Rangé dans<select name="loc">${locOpts(loc || '+', [NEW_LOC])}</select></label>${more}</div></fieldset>`;
+const deckKind = (loc, more = '') => `<fieldset><legend>${$t('Ce deck est')}</legend>
+  <label class="opt"><input type="radio" name="kind" value="virtual"${loc ? '' : ' checked'}><span><b>${$t('Virtuel')}</b> ${$t(': une liste, par exemple un deck construit sur Moxfield. Tes cartes ne bougent pas.')}</span></label>
+  <label class="opt"><input type="radio" name="kind" value="stored"${loc ? ' checked' : ''}><span><b>${$t('Monté en vrai')}</b> ${$t(': ses cartes sont rangées ensemble dans un emplacement.')}</span></label>
+  <div class="stored"><label>${$t('Rangé dans')}<select name="loc">${locOpts(loc || '+', [NEW_LOC])}</select></label>${more}</div></fieldset>`;
 /* Location chosen with deckKind, and the one to create if needed. */
 function deckLoc(r, name) {
   if (r.kind !== 'stored') return { loc: null };
@@ -2224,14 +2253,14 @@ function deckLoc(r, name) {
 async function newDeck(fromLoc = '') {
   const l = S.locations.get(fromLoc);
   const r = await ask(
-    'Nouveau deck',
-    `<label>Nom<input name="name" required maxlength="80" value="${esc(l?.name || '')}"></label><label>Format<select name="format">${opt(FORMATS, 'commander')}</select></label>
-  <label>Liste des cartes (Moxfield, Arena, MTGO)<textarea name="list" rows="6" placeholder="1 Sol Ring&#10;1 Command Tower"></textarea></label>
-  ${deckKind(fromLoc, '<label class="opt fill"><input type="checkbox" name="fill" checked><span>Sans liste collée, remplir avec les cartes de cet emplacement (sans les jetons)</span></label>')}`,
-    'Créer',
+    $t('Nouveau deck'),
+    `<label>${$t('Nom')}<input name="name" required maxlength="80" value="${esc(l?.name || '')}"></label><label>${$t('Format')}<select name="format">${opt(FORMATS, 'commander')}</select></label>
+  <label>${$t('Liste des cartes (Moxfield, Arena, MTGO)')}<textarea name="list" rows="6" placeholder="1 Sol Ring&#10;1 Command Tower"></textarea></label>
+  ${deckKind(fromLoc, `<label class="opt fill"><input type="checkbox" name="fill" checked><span>${$t('Sans liste collée, remplir avec les cartes de cet emplacement (sans les jetons)')}</span></label>`)}`,
+    $t('Créer'),
   );
   if (!r) return;
-  const d = mkDeck(r.name.trim() || 'Deck sans nom', r.format),
+  const d = mkDeck(r.name.trim() || $t('Deck sans nom'), r.format),
     P = { decks: { put: [d] } };
   const { loc, add } = deckLoc(r, d.name);
   d.loc = loc;
@@ -2245,7 +2274,7 @@ async function newDeck(fromLoc = '') {
     ].map(([k, g]) => ({ k, n: g[0].name, q: sum(g, i => i.qty), z: 'main' }));
   let lost = [];
   if (r.list.trim()) lost = await mergeList(d, r.list);
-  apply(P, lost.length ? `Deck créé. Introuvables : ${lost.join(', ')}` : 'Deck créé');
+  apply(P, lost.length ? $t('Deck créé. Introuvables : {0}', lost.join(', ')) : $t('Deck créé'));
   location.hash = '#deck-' + d.id;
 }
 /* Parses a decklist and merges it into the deck; returns the names that were not recognised. */
@@ -2323,7 +2352,7 @@ const deckText = d =>
   ZONES.map(([z, l]) => {
     const c = d.cards.filter(x => x.z === z);
     return c.length
-      ? `${{ cmd: 'Commander', main: 'Deck', side: 'Sideboard', maybe: 'Maybeboard' }[z]}\n${c
+      ? `${{ cmd: 'Commander', main: $t('Deck'), side: 'Sideboard', maybe: 'Maybeboard' }[z]}\n${c
           .sort((a, b) => cmp(a.n, b.n))
           .map(x => `${x.q} ${x.n}`)
           .join('\n')}`
@@ -2349,28 +2378,28 @@ const B0 = () => ({
   sug: { view: null, own: false, max: '', list: [], note: '', busy: '' },
 });
 const DVIEWS = [
-  ['grid', 'Images', 'grid'],
-  ['piles', 'Piles', 'piles'],
-  ['list', 'Liste', 'list'],
-  ['table', 'Tableau', 'table'],
+  ['grid', $t('Images'), 'grid'],
+  ['piles', $t('Piles'), 'piles'],
+  ['list', $t('Liste'), 'list'],
+  ['table', $t('Tableau'), 'table'],
 ];
 const DGROUPS = [
-  ['type', 'Type'],
-  ['cmc', 'Coût de mana'],
-  ['color', 'Couleur'],
-  ['rarity', 'Rareté'],
-  ['place', 'Endroit'],
-  ['none', 'Rien'],
+  ['type', $t('Type')],
+  ['cmc', $t('Coût de mana')],
+  ['color', $t('Couleur')],
+  ['rarity', $t('Rareté')],
+  ['place', $t('Endroit')],
+  ['none', $t('Rien')],
 ];
 const DSORTS = [
-  ['cmc', 'Coût de mana'],
-  ['name', 'Nom'],
-  ['price', 'Prix'],
+  ['cmc', $t('Coût de mana')],
+  ['name', $t('Nom')],
+  ['price', $t('Prix')],
 ];
 const SIZES = [
-  ['130', 'Petites'],
-  ['180', 'Moyennes'],
-  ['250', 'Grandes'],
+  ['130', $t('Petites')],
+  ['180', $t('Moyennes')],
+  ['250', $t('Grandes')],
 ];
 pref.dview ??= 'grid';
 pref.dgroup ??= 'type';
@@ -2396,14 +2425,14 @@ function place(d, al, c) {
   const a = al.get(c.k);
   if (c.z === 'maybe' || !a) {
     const o = ownedK(c.k)[0];
-    return o ? { t: locName(o.loc), s: '' } : { t: 'Pas possédée', s: 'miss' };
+    return o ? { t: locName(o.loc), s: '' } : { t: $t('Pas possédée'), s: 'miss' };
   }
   const o = [];
-  if (a.here.length && (a.pick.length || a.busy.length || a.miss)) o.push(`${a.inn} dans le deck`);
+  if (a.here.length && (a.pick.length || a.busy.length || a.miss)) o.push($t('{0} dans le deck', a.inn));
   if (a.pick.length) o.push([...new Set(a.pick.map(x => locName(x[0].loc)))].join(', '));
-  if (a.busy.length) o.push(`Dans le deck ${[...new Set(a.busy.map(x => busyDeck(x[0])))].join(', ')}`);
-  if (a.miss) o.push(a.miss < a.n ? pl(a.miss, 'manquante') : 'Manquante');
-  return { t: o.join(', ') || 'Dans le deck', s: a.miss ? 'miss' : a.busy.length ? 'busy' : '' };
+  if (a.busy.length) o.push($t('Dans le deck {0}', [...new Set(a.busy.map(x => busyDeck(x[0])))].join(', ')));
+  if (a.miss) o.push(a.miss < a.n ? pl(a.miss, 'manquante') : $t('Manquante'));
+  return { t: o.join(', ') || $t('Dans le deck'), s: a.miss ? 'miss' : a.busy.length ? 'busy' : '' };
 }
 /* Price under a card of a deck. Nothing when it is not known, rather than 0 €. */
 const priceTag = (al, c) => (cprice(al, c) ? `<small class="eur">${E(cprice(al, c))}</small>` : '');
@@ -2420,7 +2449,7 @@ const cimg = (al, c) => {
   return i ? image(i) : infoK(c.k)?.img || '';
 };
 const ck = (id, n) =>
-  `<label class="ck"><input type="checkbox" data-act="pick"${sel.has(id) ? ' checked' : ''} aria-label="Sélectionner ${esc(n)}"></label>`;
+  `<label class="ck"><input type="checkbox" data-act="pick"${sel.has(id) ? ' checked' : ''} aria-label="${$t('Sélectionner {0}', esc(n))}"></label>`;
 
 const soloCmd = d => {
   const c = d.cards.filter(x => x.z === 'cmd');
@@ -2453,27 +2482,27 @@ function deckSections(d, al) {
         ),
       ],
       cmc: [...'01234567']
-        .map(k => [k, k === '7' ? 'Coût 7 et plus' : 'Coût ' + k])
+        .map(k => [k, k === '7' ? $t('Coût 7 et plus') : $t('Coût {0}', k)])
         .concat([
-          ['L', 'Terrains'],
-          ['', 'Coût inconnu'],
+          ['L', $t('Terrains')],
+          ['', $t('Coût inconnu')],
         ]),
-      color: [...COLORS.map(([k, n]) => [k, k === 'L' ? 'Terrains' : n]), ['', 'Couleur inconnue']],
-      rarity: [...[...RAR].reverse(), ['', 'Rareté inconnue']],
+      color: [...COLORS.map(([k, n]) => [k, k === 'L' ? $t('Terrains') : n]), ['', $t('Couleur inconnue')]],
+      rarity: [...[...RAR].reverse(), ['', $t('Rareté inconnue')]],
       place: [...main.keys()].sort(cmp).map(k => [k, k]),
-      none: [['x', 'Cartes']],
+      none: [['x', $t('Cartes')]],
     }[pref.dgroup];
   return [
-    ['Commandant', zone('cmd')],
+    [$t('Commandant'), zone('cmd')],
     ...T.map(([k, n]) => [n, main.get(k) || []]),
-    ['Réserve', zone('side')],
-    ['Envisagées', zone('maybe')],
+    [$t('Réserve'), zone('side')],
+    [$t('Envisagées'), zone('maybe')],
   ]
     .filter(x => x[1].length)
     .map(([t, cs]) => [t, cs.sort(s)]);
 }
 const secHead = (t, cs) =>
-  `<h3>${esc(t)} <span>${N(sum(cs, c => c.q))}</span><button class="all" data-act="pick-sec">Sélectionner</button></h3>`;
+  `<h3>${esc(t)} <span>${N(sum(cs, c => c.q))}</span><button class="all" data-act="pick-sec">${$t('Sélectionner')}</button></h3>`;
 /* What the search of the Deck tab keeps, or null when it is not in use. */
 function deckMatch(al, chk) {
   if (!DF.q.trim() && !DF.bad) return null;
@@ -2498,9 +2527,9 @@ function deckCards(d, al, chk) {
   if (!all.length)
     return blank(
       'search',
-      DF.q.trim() ? `« ${esc(DF.q.trim())} » n’est pas dans ce deck` : 'Aucune carte illégale',
+      DF.q.trim() ? $t('« {0} » n’est pas dans ce deck', esc(DF.q.trim())) : $t('Aucune carte illégale'),
       '',
-      DF.q.trim() ? '<button data-act="d-tobuild">La chercher pour l’ajouter</button>' : '',
+      DF.q.trim() ? `<button data-act="d-tobuild">${$t('La chercher pour l’ajouter')}</button>` : '',
     );
   units = all.flatMap(([, cs]) => cs.map(c => ({ key: cid(c), ids: [cid(c)], q: c.q })));
   const cls = c =>
@@ -2526,7 +2555,7 @@ function deckCards(d, al, chk) {
   if (V === 'piles')
     return `<div class="piles">${secs.map(([t, cs]) => `<section class="sec pile">${secHead(t, cs)}${cs.map(c => `<div class="pc${cls(c)}" ${data(c)}${why(c) ? ` title="${esc(why(c))}"` : ''}><button class="face" data-act="d-card" aria-label="${esc(nameK(c))}${why(c) ? ', ' + esc(why(c)) : ''}">${cface(al, c)}</button>${ck(cid(c), nameK(c))}${why(c) ? '<span class="alert" aria-hidden="true">!</span>' : ''}${c.q > 1 ? `<span class="q">×${c.q}</span>` : ''}</div>`).join('')}</section>`).join('')}</div>`;
   if (V === 'table')
-    return `<div class="scroll"><table><thead><tr><th></th><th class="nr">Qté</th><th>Carte</th><th>Coût</th><th>Type</th><th>Édition</th><th>Où elle est</th><th class="nr">Prix</th></tr></thead>${secs
+    return `<div class="scroll"><table><thead><tr><th></th><th class="nr">${$t('Qté')}</th><th>${$t('Carte')}</th><th>${$t('Coût')}</th><th>${$t('Type')}</th><th>${$t('Édition')}</th><th>${$t('Où elle est')}</th><th class="nr">${$t('Prix')}</th></tr></thead>${secs
       .map(
         ([t, cs]) =>
           `<tbody class="sec"><tr class="sep"><td colspan="8">${secHead(t, cs)}</td></tr>${cs
@@ -2534,7 +2563,7 @@ function deckCards(d, al, chk) {
               const i = rep(al, c),
                 f = infoK(c.k),
                 p = place(d, al, c);
-              return `<tr class="${cls(c)}" ${data(c)} data-img="${esc(cimg(al, c))}"><td class="cc"><input type="checkbox" data-act="pick"${sel.has(cid(c)) ? ' checked' : ''} aria-label="Sélectionner ${esc(nameK(c))}"></td><td class="nr">${c.q}</td><td><button class="lnk" data-act="d-card">${esc(nameK(c))}</button>${nameK(c) !== c.n ? `<small>${esc(c.n)}</small>` : ''}${why(c) ? `<small class="bad">${esc(why(c))}</small>` : ''}</td><td class="nw">${pips(f?.mc)}</td><td>${esc((i && tr(i)?.t) || f?.t || '')}</td><td>${esc(i?.setn || '')}</td><td${p.s === 'miss' ? ' class="bad"' : ''}>${esc(p.t)}</td><td class="nr">${E(cprice(al, c))}</td></tr>`;
+              return `<tr class="${cls(c)}" ${data(c)} data-img="${esc(cimg(al, c))}"><td class="cc"><input type="checkbox" data-act="pick"${sel.has(cid(c)) ? ' checked' : ''} aria-label="${$t('Sélectionner {0}', esc(nameK(c)))}"></td><td class="nr">${c.q}</td><td><button class="lnk" data-act="d-card">${esc(nameK(c))}</button>${nameK(c) !== c.n ? `<small>${esc(c.n)}</small>` : ''}${why(c) ? `<small class="bad">${esc(why(c))}</small>` : ''}</td><td class="nw">${pips(f?.mc)}</td><td>${esc((i && tr(i)?.t) || f?.t || '')}</td><td>${esc(i?.setn || '')}</td><td${p.s === 'miss' ? ' class="bad"' : ''}>${esc(p.t)}</td><td class="nr">${E(cprice(al, c))}</td></tr>`;
             })
             .join('')}</tbody>`,
       )
@@ -2545,7 +2574,7 @@ function deckCards(d, al, chk) {
         `<section class="sec">${secHead(t, cs)}${cs
           .map(c => {
             const p = place(d, al, c);
-            return `<div class="dl${cls(c)}" ${data(c)} data-img="${esc(cimg(al, c))}"><input type="checkbox" data-act="pick"${sel.has(cid(c)) ? ' checked' : ''} aria-label="Sélectionner ${esc(nameK(c))}"><div class="stp"><button data-act="d-dec" aria-label="Retirer un ${esc(nameK(c))}">−</button><b>${c.q}</b><button data-act="d-inc" aria-label="Ajouter un ${esc(nameK(c))}">+</button></div><button class="lnk" data-act="d-card">${esc(nameK(c))}</button><span class="mc">${pips(infoK(c.k)?.mc)}</span><small${why(c) || p.s === 'miss' ? ' class="bad"' : ''}>${esc([why(c), p.t].filter(Boolean).join(' · '))}</small>${priceTag(al, c)}<select data-dz aria-label="Zone de ${esc(nameK(c))}">${opt(ZONES, c.z)}</select></div>`;
+            return `<div class="dl${cls(c)}" ${data(c)} data-img="${esc(cimg(al, c))}"><input type="checkbox" data-act="pick"${sel.has(cid(c)) ? ' checked' : ''} aria-label="${$t('Sélectionner {0}', esc(nameK(c)))}"><div class="stp"><button data-act="d-dec" aria-label="${$t('Retirer un {0}', esc(nameK(c)))}">−</button><b>${c.q}</b><button data-act="d-inc" aria-label="${$t('Ajouter un {0}', esc(nameK(c)))}">+</button></div><button class="lnk" data-act="d-card">${esc(nameK(c))}</button><span class="mc">${pips(infoK(c.k)?.mc)}</span><small${why(c) || p.s === 'miss' ? ' class="bad"' : ''}>${esc([why(c), p.t].filter(Boolean).join(' · '))}</small>${priceTag(al, c)}<select data-dz aria-label="${$t('Zone de {0}', esc(nameK(c)))}">${opt(ZONES, c.z)}</select></div>`;
           })
           .join('')}</section>`,
     )
@@ -2562,7 +2591,7 @@ function buildCtl(d, g) {
   const n = inDeck(d, g.key),
     have = g.qty,
     bad = cardProblems(rulesK(g.key) ?? card(g.rep), d.format, label(FORMATS, d.format), deckColors(d));
-  return `<div class="ctl"><div class="stp${n ? '' : ' one'}">${n ? `<button data-act="b-dec" aria-label="Un de moins">−</button><b>${n}</b>` : ''}<button data-act="b-inc" aria-label="${n ? 'Un de plus' : `Ajouter ${esc(title(g.rep))} au deck`}">+</button></div><small class="${n > have ? 'bad' : ''}">${!have ? 'Pas possédée' : n ? `sur ${N(have)}` : `${esc(where(g))}${have > 1 ? `, ×${N(have)}` : ''}`}</small>${bad.length ? `<small class="bad">${esc(bad.join(', '))}</small>` : ''}${g.why ? `<small class="why">${g.why.map(esc).join('<br>')}</small>${n ? '' : `<button class="lnk" data-act="sug-hide" aria-label="Ne plus proposer ${esc(title(g.rep))}">Écarter</button>`}` : ''}</div>`;
+  return `<div class="ctl"><div class="stp${n ? '' : ' one'}">${n ? `<button data-act="b-dec" aria-label="${$t('Un de moins')}">−</button><b>${n}</b>` : ''}<button data-act="b-inc" aria-label="${n ? $t('Un de plus') : $t('Ajouter {0} au deck', esc(title(g.rep)))}">+</button></div><small class="${n > have ? 'bad' : ''}">${!have ? $t('Pas possédée') : n ? $t('sur {0}', N(have)) : `${esc(where(g))}${have > 1 ? `, ×${N(have)}` : ''}`}</small>${bad.length ? `<small class="bad">${esc(bad.join(', '))}</small>` : ''}${g.why ? `<small class="why">${g.why.map(esc).join('<br>')}</small>${n ? '' : `<button class="lnk" data-act="sug-hide" aria-label="${$t('Ne plus proposer {0}', esc(title(g.rep)))}">${$t('Écarter')}</button>`}` : ''}</div>`;
 }
 function buildTile(g) {
   const d = S.decks.get(deckId),
@@ -2570,7 +2599,7 @@ function buildTile(g) {
     i = g.rep;
   if (!isPic())
     return `<div class="bl card${n ? ' on' : ''}" data-b="${esc(g.key)}" data-img="${esc(image(i))}"${g.why ? zoom(i) : ''}><button class="lnk" data-act="b-see">${esc(title(i))}</button><span class="mc">${pips(card(i).mc)}</span>${buildCtl(d, g)}</div>`;
-  return `<article class="card${n ? ' on' : ''}" data-b="${esc(g.key)}"><button class="face" data-act="b-see"${zoom(i, !g.why)} aria-label="Détails de ${esc(title(i))}">${pic(i)}</button>${hueOf(i)}<button class="lnk nm" data-act="b-see">${esc(title(i))}</button>${buildCtl(d, g)}</article>`;
+  return `<article class="card${n ? ' on' : ''}" data-b="${esc(g.key)}"><button class="face" data-act="b-see"${zoom(i, !g.why)} aria-label="${$t('Détails de {0}', esc(title(i)))}">${pic(i)}</button>${hueOf(i)}<button class="lnk nm" data-act="b-see">${esc(title(i))}</button>${buildCtl(d, g)}</article>`;
 }
 let bGroups = [];
 function buildList(d) {
@@ -2615,7 +2644,7 @@ const bCount = d => {
   const p = played(d),
     t = groupBy(p, c => typeOfCard(infoK(c.k))),
     goal = goalSize(d);
-  return `<b>${N(deckSize(d))}${goal ? ' / ' + goal : ''} cartes</b>${[
+  return `<b>${$t('{0}{1} cartes', N(deckSize(d)), goal ? ' / ' + goal : '')}</b>${[
     'Creature',
     'Instant',
     'Sorcery',
@@ -2708,22 +2737,22 @@ function drawSide(d) {
       why = (chk.by.get(cid(c)) || []).join(', '),
       p = place(d, al, c),
       art = cimg(al, c).replace('/normal/', '/art_crop/');
-    return `<div class="sd${why ? ' ill' : ''}${p.s === 'miss' ? ' miss' : ''}" data-k="${esc(c.k)}" data-z="${c.z}" data-img="${esc(cimg(al, c))}"${why ? ` title="${esc(why)}"` : ''}>${art ? `<img src="${esc(art)}" alt="" loading="lazy">` : ''}<b class="cost">${!i?.t || land(c) ? '' : N(i.cmc)}</b><button class="lnk" data-act="d-card">${esc(nameK(c))}${why ? `<small>${esc(why)}</small>` : ''}</button><button data-act="s-dec" aria-label="Retirer un ${esc(nameK(c))}">−</button><b class="n">${c.q}</b><button data-act="s-inc" aria-label="Ajouter un ${esc(nameK(c))}">+</button></div>`;
+    return `<div class="sd${why ? ' ill' : ''}${p.s === 'miss' ? ' miss' : ''}" data-k="${esc(c.k)}" data-z="${c.z}" data-img="${esc(cimg(al, c))}"${why ? ` title="${esc(why)}"` : ''}>${art ? `<img src="${esc(art)}" alt="" loading="lazy">` : ''}<b class="cost">${!i?.t || land(c) ? '' : N(i.cmc)}</b><button class="lnk" data-act="d-card">${esc(nameK(c))}${why ? `<small>${esc(why)}</small>` : ''}</button><button data-act="s-dec" aria-label="${$t('Retirer un {0}', esc(nameK(c)))}">−</button><b class="n">${c.q}</b><button data-act="s-inc" aria-label="${$t('Ajouter un {0}', esc(nameK(c)))}">+</button></div>`;
   };
   const main = zone('main'),
     spells = played(d).filter(c => infoK(c.k)?.t && !land(c));
   const secs = [
-    ['Commandant', zone('cmd')],
-    ['Sorts', main.filter(c => !land(c))],
-    ['Terrains', main.filter(land)],
-    ['Réserve', zone('side')],
-    ['Envisagées', zone('maybe')],
+    [$t('Commandant'), zone('cmd')],
+    [$t('Sorts'), main.filter(c => !land(c))],
+    [$t('Terrains'), main.filter(land)],
+    [$t('Réserve'), zone('side')],
+    [$t('Envisagées'), zone('maybe')],
   ].filter(x => x[1].length);
   $('#side-c').innerHTML = curve(spells.map(c => [infoK(c.k).cmc, c.q]));
   $('#side-b').innerHTML =
     secs
       .map(([t, cs]) => `<h3>${esc(t)} <span>${N(sum(cs, c => c.q))}</span></h3>${cs.sort(order).map(row).join('')}`)
-      .join('') || '<p class="sub">Glisse une carte ici, ou touche + pour l’ajouter.</p>';
+      .join('') || `<p class="sub">${$t('Glisse une carte ici, ou touche + pour l’ajouter.')}</p>`;
 }
 let sideOpen = null; // Open next to the cards on a wide screen, folded above them on a small one.
 function tabBuild(d, display) {
@@ -2741,28 +2770,28 @@ function tabBuild(d, display) {
   <div class="tools">${seg(
     'b-src',
     [
-      ['own', 'Ma collection'],
-      ['all', 'Toutes les cartes'],
-      ['sug', 'Suggestions'],
+      ['own', $t('Ma collection')],
+      ['all', $t('Toutes les cartes')],
+      ['sug', $t('Suggestions')],
     ],
     B.src,
-    'Où chercher',
+    $t('Où chercher'),
   )}<span class="gap"></span>${display}</div>
   ${
     sug
       ? sugPanel(d)
-      : `<div class="tools">${findBox('b-q', B.q, all ? 'Chercher sur Scryfall' : 'Chercher dans ta collection', 'Chercher une carte à ajouter')}${manaBar('b-col', B.col)}</div>
-  <div class="tools small"><select id="b-type" data-b-f="type" aria-label="Type">${opt([['', 'Tous les types'], ...TYPES.slice(1)], B.type)}</select>${all ? '' : `<select id="b-loc" data-b-f="loc" aria-label="Emplacement">${locOpts(B.loc, [['', 'Partout']])}</select>`}
-  <select id="b-sort" data-b-f="sort" aria-label="Trier">${opt(
+      : `<div class="tools">${findBox('b-q', B.q, all ? $t('Chercher sur Scryfall') : $t('Chercher dans ta collection'), $t('Chercher une carte à ajouter'))}${manaBar('b-col', B.col)}</div>
+  <div class="tools small"><select id="b-type" data-b-f="type" aria-label="${$t('Type')}">${opt([['', $t('Tous les types')], ...TYPES.slice(1)], B.type)}</select>${all ? '' : `<select id="b-loc" data-b-f="loc" aria-label="${$t('Emplacement')}">${locOpts(B.loc, [['', $t('Partout')]])}</select>`}
+  <select id="b-sort" data-b-f="sort" aria-label="${$t('Trier')}">${opt(
     [
-      ['name', 'Tri : nom'],
-      ['cmc', 'Tri : coût de mana'],
-      ['price', 'Tri : prix'],
-      ['rank', 'Tri : popularité'],
+      ['name', $t('Tri : nom')],
+      ['cmc', $t('Tri : coût de mana')],
+      ['price', $t('Tri : prix')],
+      ['rank', $t('Tri : popularité')],
     ],
     B.sort,
   )}</select>
-  ${d.format === 'casual' ? '' : tgl('b-id', B.id, 'Légales seulement', ` title="${id ? 'Autorisées dans le format et dans les couleurs du commandant' : 'Autorisées dans le format'}"`)}</div>`
+  ${d.format === 'casual' ? '' : tgl('b-id', B.id, $t('Légales seulement'), ` title="${id ? $t('Autorisées dans le format et dans les couleurs du commandant') : $t('Autorisées dans le format')}"`)}</div>`
   }
   ${
     sug
@@ -2771,15 +2800,15 @@ function tabBuild(d, display) {
         ? !B.res
           ? blank(
               'search',
-              'Toutes les cartes de Magic',
-              'Tape un nom ou choisis un filtre, même pour une carte que tu n’as pas encore.',
+              $t('Toutes les cartes de Magic'),
+              $t('Tape un nom ou choisis un filtre, même pour une carte que tu n’as pas encore.'),
             )
           : B.res.loading
-            ? BONES('Recherche…')
+            ? BONES($t('Recherche…'))
             : B.res.notes || ''
         : searchNotes(compile(B.q))
-  }${(!all && !sug) || g.length ? `<p class="sub">${sug ? '' : `${pl(g.length, 'carte différente', 'cartes différentes')}. `}${matchMedia('(hover:hover)').matches ? 'Glisse une carte vers le deck, ou clique sur + pour l’ajouter.' : 'Touche + pour ajouter une carte.'}</p>` : ''}
-  ${g.length ? `<div class="${isPic() ? 'grid dg' : 'lines'} build" id="list"></div>` : sug || (all && (!B.res || B.res.loading || B.res.notes)) ? '' : blank('search', all ? 'Aucune carte ne correspond' : 'Rien de tel dans ta collection', all ? 'Retire un critère, ou vérifie l’orthographe.' : B.id && d.format !== 'casual' ? 'Seules les cartes légales dans ce deck sont montrées.' : '', all ? '' : '<button data-act="b-src" data-k="all">Chercher dans toutes les cartes</button>')}<div id="end"></div></div></div>`;
+  }${(!all && !sug) || g.length ? `<p class="sub">${sug ? '' : `${pl(g.length, 'carte différente', 'cartes différentes')}. `}${matchMedia('(hover:hover)').matches ? $t('Glisse une carte vers le deck, ou clique sur + pour l’ajouter.') : $t('Touche + pour ajouter une carte.')}</p>` : ''}
+  ${g.length ? `<div class="${isPic() ? 'grid dg' : 'lines'} build" id="list"></div>` : sug || (all && (!B.res || B.res.loading || B.res.notes)) ? '' : blank('search', all ? $t('Aucune carte ne correspond') : $t('Rien de tel dans ta collection'), all ? $t('Retire un critère, ou vérifie l’orthographe.') : B.id && d.format !== 'casual' ? $t('Seules les cartes légales dans ce deck sont montrées.') : '', all ? '' : `<button data-act="b-src" data-k="all">${$t('Chercher dans toutes les cartes')}</button>`)}<div id="end"></div></div></div>`;
 }
 /* Redraws what depends on the decklist, without touching the cards to choose from. */
 function refreshBuild(k) {
@@ -2827,12 +2856,12 @@ function moveCopy({ k, n, c }, from, to) {
     at(to) ? at(to).q++ : cs.push({ k, n, q: 1, z: to });
   }
   // A card found on Scryfall is only saved once it is used.
-  if (c?.id && !cards.has(c.id)) store([c]).catch(e => toast('Non enregistré : ' + e.message));
+  if (c?.id && !cards.has(c.id)) store([c]).catch(e => toast($t('Non enregistré : {0}', e.message)));
   // Another commander changes which cards are legal, hence the whole page.
   const quiet = deckTab === 'build' && from !== 'cmd' && to !== 'cmd';
   apply(
     { decks: { put: [{ ...d, cards: cs.filter(x => x.q > 0) }] } },
-    cs.some(x => x.k === k && x.q > 0) ? '' : `${n} retirée du deck`,
+    cs.some(x => x.k === k && x.q > 0) ? '' : $t('{0} retirée du deck', n),
     { quiet },
   );
   if (!quiet) return;
@@ -2997,7 +3026,7 @@ const shortName = n => n.split(/,| \/\/ /)[0];
 function rankCards(d, found, { theme, combos } = {}) {
   const page = usualOf(d),
     stats = new Map((page?.cards ?? []).map(c => [frontKey(c.n), c])),
-    lead = commandersOf(d).map(shortName).join(' et '),
+    lead = commandersOf(d).map(shortName).join($t(' et ')),
     links = new Map([...linksOf(d)].map(([n, l]) => [frontKey(n), l])),
     pieces = new Map([...(combos ?? [])].map(([n, l]) => [frontKey(n), l])),
     ok = sugFilter(d),
@@ -3017,17 +3046,24 @@ function rankCards(d, found, { theme, combos } = {}) {
       why = [];
     for (const x of cs.slice(0, 2))
       why.push(
-        `Combo avec ${x.cards.filter(n => frontKey(n) !== key).join(' + ')}${x.also.length ? ` (et ${x.also.join(', ')})` : ''} : ${x.gives.slice(0, 3).join(', ')}`,
+        $t(
+          'Combo avec {0}{1} : {2}',
+          x.cards.filter(n => frontKey(n) !== key).join(' + '),
+          x.also.length ? ` ${$t('(et {0})', x.also.join(', '))}` : '',
+          x.gives.slice(0, 3).join(', '),
+        ),
       );
-    if (cs.length > 2) why.push(`Et ${pl(cs.length - 2, 'autre combo', 'autres combos')}`);
-    if (l) why.push(`Souvent jouée avec ${l.seeds.slice(0, 2).map(shortName).join(' et ')}`);
-    if (e) why.push(`Dans ${N(Math.round(e.rate * 100))} % des decks avec ${lead}`);
-    if (e?.syn >= 0.1) why.push(`Synergie +${N(Math.round(e.syn * 100))} %`);
+    if (cs.length > 2) why.push($t('Et {0}', pl(cs.length - 2, 'autre combo', 'autres combos')));
+    if (l) why.push($t('Souvent jouée avec {0}', l.seeds.slice(0, 2).map(shortName).join($t(' et '))));
+    if (e) why.push($t('Dans {0} % des decks avec {1}', N(Math.round(e.rate * 100)), lead));
+    if (e?.syn >= 0.1) why.push($t('Synergie +{0} %', N(Math.round(e.syn * 100))));
     if (!e && !l && !cs.length && d.format === 'commander' && c.rk)
-      why.push(c.rk === 1 ? 'La carte la plus jouée en Commander' : `${N(c.rk)}e carte la plus jouée en Commander`);
+      why.push(
+        c.rk === 1 ? $t('La carte la plus jouée en Commander') : $t('{0}e carte la plus jouée en Commander', N(c.rk)),
+      );
     const fits = others.filter(t => t.test(rules)).slice(0, 2);
-    if (fits.length) why.push(`Va aussi avec : ${fits.map(t => t.name).join(', ')}`);
-    if (colors && (rules.ci || []).some(x => !colors.includes(x))) why.push('Hors des couleurs de tes cartes');
+    if (fits.length) why.push($t('Va aussi avec : {0}', fits.map(t => t.name).join(', ')));
+    if (colors && (rules.ci || []).some(x => !colors.includes(x))) why.push($t('Hors des couleurs de tes cartes'));
     if (!own.length && c.eur != null) why.push(E(c.eur));
     if (!cards.has(c.id)) seen.set(c.id, c);
     out.set(key, {
@@ -3078,7 +3114,7 @@ async function loadSug() {
     x.list = [];
   }
   try {
-    busy('Analyse du deck…');
+    busy($t('Analyse du deck…'));
     await loadDeckCards(deck());
     if (!live()) return;
     x.basis = sugBasis(deck());
@@ -3086,7 +3122,7 @@ async function loadSug() {
       await loadUsual(deck());
       await loadLinks(deck());
     } catch {
-      x.note = 'EDHREC est injoignable pour le moment : les suggestions s’appuient seulement sur Scryfall.';
+      x.note = $t('EDHREC est injoignable pour le moment : les suggestions s’appuient seulement sur Scryfall.');
     }
     if (!live()) return;
     await loadRoles(deck());
@@ -3097,8 +3133,9 @@ async function loadSug() {
       list = deckRoles(d);
     const links = linksOf(d);
     if (onlyLegal(d) && sugColors(d) === undefined)
-      x.note =
-        'Les couleurs de ton commandant sont introuvables pour le moment : impossible de savoir quelles cartes sont légales.';
+      x.note = $t(
+        'Les couleurs de ton commandant sont introuvables pour le moment : impossible de savoir quelles cartes sont légales.',
+      );
     const exists = v =>
       v === 'usual'
         ? !!usual?.cards.length
@@ -3123,7 +3160,7 @@ async function loadSug() {
       x.list = [];
       return;
     }
-    busy('Recherche de cartes…');
+    busy($t('Recherche de cartes…'));
     const theme = themes.find(t => 'theme:' + t.k === x.view);
     let found, combos;
     if (x.view === 'combos') {
@@ -3134,7 +3171,7 @@ async function loadSug() {
         if (!live()) return;
         x.all = null;
         x.list = [];
-        x.note = 'Commander Spellbook est injoignable pour le moment. Réessaie dans un instant.';
+        x.note = $t('Commander Spellbook est injoignable pour le moment. Réessaie dans un instant.');
         return;
       }
       const have = new Set(played(d).map(c => c.k));
@@ -3171,8 +3208,8 @@ async function loadSug() {
       x.list = [];
       x.view = null;
       x.note = e.details
-        ? `Scryfall n’a pas compris la recherche : ${e.details}`
-        : 'Scryfall est injoignable pour le moment. Réessaie dans un instant.';
+        ? $t('Scryfall n’a pas compris la recherche : {0}', e.details)
+        : $t('Scryfall est injoignable pour le moment. Réessaie dans un instant.');
     }
   } finally {
     if (run === sugRun) x.busy = '';
@@ -3199,10 +3236,10 @@ function sugBalance(d) {
           )
           .join('')}</div>`
       : ''
-  }<div class="row">${usual?.cards.length ? btn('usual', 'Souvent jouées avec ce commandant') : ''}${linksOf(d).size ? btn('together', 'Souvent jouées avec tes cartes') : ''}${spellsOf(d).length ? btn('combos', 'Combos') : ''}${deckThemes(
+  }<div class="row">${usual?.cards.length ? btn('usual', $t('Souvent jouées avec ce commandant')) : ''}${linksOf(d).size ? btn('together', $t('Souvent jouées avec tes cartes')) : ''}${spellsOf(d).length ? btn('combos', $t('Combos')) : ''}${deckThemes(
     d,
   )
-    .map(t => btn('theme:' + t.k, `Thème : ${esc(t.name)} (${N(t.n)})`))
+    .map(t => btn('theme:' + t.k, $t('Thème : {0} ({1})', esc(t.name), N(t.n))))
     .join('')}</div>`;
 }
 function refilterSug() {
@@ -3221,48 +3258,50 @@ function sugPanel(d) {
     colors = sugColors(d);
   const text = r
     ? r.n < r.goal
-      ? `Il manque environ ${pl(r.goal - r.n, 'carte')} dans ce rôle pour atteindre ton objectif.`
-      : 'Ton objectif est atteint pour ce rôle.'
+      ? $t('Il manque environ {0} dans ce rôle pour atteindre ton objectif.', pl(r.goal - r.n, 'carte'))
+      : $t('Ton objectif est atteint pour ce rôle.')
     : x.view === 'usual'
-      ? 'Les cartes les plus jouées avec ce commandant, et surtout celles qu’on ne voit pas ailleurs.'
+      ? $t('Les cartes les plus jouées avec ce commandant, et surtout celles qu’on ne voit pas ailleurs.')
       : x.view === 'together'
-        ? 'Les cartes que les autres joueurs associent le plus à celles de ton deck.'
+        ? $t('Les cartes que les autres joueurs associent le plus à celles de ton deck.')
         : x.view === 'combos'
-          ? 'Chacune de ces cartes complète un combo dont tu as déjà toutes les autres pièces.'
+          ? $t('Chacune de ces cartes complète un combo dont tu as déjà toutes les autres pièces.')
           : x.view
-            ? 'Des cartes qui vont dans le sens de ce que ton deck fait déjà.'
+            ? $t('Des cartes qui vont dans le sens de ce que ton deck fait déjà.')
             : '';
   const notes = [
     x.note,
     !x.busy &&
       !x.view &&
       !x.note &&
-      'Pas encore assez de cartes pour repérer un thème : il en faut environ 8 qui vont ensemble.',
-    usual && usual.decks < 100 && `Peu fiable : EDHREC ne connaît que ${pl(usual.decks, 'deck')} avec ce commandant.`,
+      $t('Pas encore assez de cartes pour repérer un thème : il en faut environ 8 qui vont ensemble.'),
+    usual &&
+      usual.decks < 100 &&
+      $t('Peu fiable : EDHREC ne connaît que {0} avec ce commandant.', pl(usual.decks, 'deck')),
   ].filter(Boolean);
   return `<div id="balance">${sugBalance(d)}</div>
-  <div class="row sugopts">${tgl('sug-own', x.own, 'Mes cartes seulement')}${d.format === 'casual' ? '' : `<button class="tgl" data-act="b-id" aria-pressed="${B.id}" title="Autorisées dans le format et dans les couleurs du ${lead && commander ? 'commandant' : 'deck'}. Sinon, les autres sont signalées en rouge.">Cartes légales seulement</button>`}<select id="sug-max" data-sug-max aria-label="Prix maximum">${opt(
-    [['', 'Tous les prix'], ...[1, 2, 5, 10, 20, 50].map(n => [String(n), `Jusqu’à ${n} €`])],
+  <div class="row sugopts">${tgl('sug-own', x.own, $t('Mes cartes seulement'))}${d.format === 'casual' ? '' : `<button class="tgl" data-act="b-id" aria-pressed="${B.id}" title="${$t('Autorisées dans le format et dans les couleurs du {0}. Sinon, les autres sont signalées en rouge.', lead && commander ? $t('commandant') : 'deck')}">${$t('Cartes légales seulement')}</button>`}<select id="sug-max" data-sug-max aria-label="${$t('Prix maximum')}">${opt(
+    [['', $t('Tous les prix')], ...[1, 2, 5, 10, 20, 50].map(n => [String(n), $t('Jusqu’à {0} €', n)])],
     x.max,
   )}</select>${menu(
-    'Options des suggestions',
-    `${commander || d.format === 'casual' ? tgl('sug-edhrec', pref.edhrec !== '0', 'Utiliser EDHREC', ' title="Envoie à EDHREC le nom du commandant et de dix cartes du deck au plus"') : ''}${commander ? '<button data-act="sug-goals">Objectifs par rôle…</button>' : ''}${skip ? `<button data-act="sug-back">Revoir ${skip > 1 ? `les ${N(skip)} cartes écartées` : 'la carte écartée'}</button>` : ''}`,
+    $t('Options des suggestions'),
+    `${commander || d.format === 'casual' ? tgl('sug-edhrec', pref.edhrec !== '0', $t('Utiliser EDHREC'), ` title="${$t('Envoie à EDHREC le nom du commandant et de dix cartes du deck au plus')}"`) : ''}${commander ? `<button data-act="sug-goals">${$t('Objectifs par rôle…')}</button>` : ''}${skip ? `<button data-act="sug-back">${$t('Revoir {0}', skip > 1 ? $t('les {0} cartes écartées', N(skip)) : $t('la carte écartée'))}</button>` : ''}`,
   )}</div>
-  ${commander && !lead ? `<p class="sub">Sans commandant, je pars de tes cartes${colors ? ` et de leurs couleurs : ${colors.map(c => label(COLORS, c).toLowerCase()).join(', ')}` : ''}.${may.length ? ' Désigner un commandant :' : ''}</p>${may.length ? `<p class="row">${setCmdButtons(may)}</p>` : ''}` : ''}
+  ${commander && !lead ? `<p class="sub">${$t('Sans commandant, je pars de tes cartes{0}.', colors ? ` ${$t('et de leurs couleurs : {0}', colors.map(c => label(COLORS, c).toLowerCase()).join(', '))}` : '')}${may.length ? $t(' Désigner un commandant :') : ''}</p>${may.length ? `<p class="row">${setCmdButtons(may)}</p>` : ''}` : ''}
   ${notes.map(n => `<p class="sub">${esc(n)}</p>`).join('')}
-  ${x.busy ? BONES(esc(x.busy)) : `<p>${x.note && !x.list.length ? '' : esc(text)}${x.view && !x.list.length && !x.note ? ' Aucune carte à proposer avec ces filtres.' : ''}</p>`}
+  ${x.busy ? BONES(esc(x.busy)) : `<p>${x.note && !x.list.length ? '' : esc(text)}${x.view && !x.list.length && !x.note ? $t(' Aucune carte à proposer avec ces filtres.') : ''}</p>`}
   ${
     x.view === 'combos' && !x.busy && x.have?.length
-      ? `<details class="have"><summary>Déjà dans ton deck : ${pl(x.have.length, 'combo')}</summary><ul>${x.have
+      ? `<details class="have"><summary>${$t('Déjà dans ton deck : {0}', pl(x.have.length, 'combo'))}</summary><ul>${x.have
           .slice(0, 50)
           .map(
             c =>
-              `<li><a href="https://commanderspellbook.com/combo/${esc(c.id)}/" target="_blank" rel="noopener noreferrer">${esc(c.cards.join(' + '))}</a> : ${esc(c.gives.join(', '))}</li>`,
+              `<li><a href="https://commanderspellbook.com/combo/${esc(c.id)}/" target="_blank" rel="noopener noreferrer">${esc(c.cards.join(' + '))}</a>${$t(' : ')}${esc(c.gives.join(', '))}</li>`,
           )
           .join('')}</ul></details>`
       : ''
   }
-  ${x.view === 'combos' ? '<p class="sub">Combos : <a href="https://commanderspellbook.com" target="_blank" rel="noopener noreferrer">Commander Spellbook</a>, à qui la liste du deck est envoyée. Leurs effets sont en anglais.</p>' : commander ? `<p class="sub">Rôles et popularité : Scryfall.${usual ? ` Decks avec ce commandant : <a href="https://edhrec.com/commanders/${esc(usual.slug)}" target="_blank" rel="noopener noreferrer">EDHREC</a>, ${pl(usual.decks, 'deck')}.` : ''}</p>` : ''}`;
+  ${x.view === 'combos' ? `<p class="sub">${$t('Combos :')} <a href="https://commanderspellbook.com" target="_blank" rel="noopener noreferrer">Commander Spellbook</a>${$t(', à qui la liste du deck est envoyée. Leurs effets sont en anglais.')}</p>` : commander ? `<p class="sub">${$t('Rôles et popularité : Scryfall.')}${usual ? ` ${$t('Decks avec ce commandant :')} <a href="https://edhrec.com/commanders/${esc(usual.slug)}" target="_blank" rel="noopener noreferrer">EDHREC</a>, ${pl(usual.decks, 'deck')}.` : ''}</p>` : ''}`;
 }
 
 /* Pick tab: checklist of the cards to take out of the boxes, as images or as a list. */
@@ -3272,19 +3311,19 @@ function tabPick(d, al, display) {
     T = new Set(ticks[d.id] || []);
   if (!n)
     return d.loc
-      ? blank('check', 'Rien à sortir', 'Tout ce que tu possèdes pour ce deck est déjà rangé avec lui.')
+      ? blank('check', $t('Rien à sortir'), $t('Tout ce que tu possèdes pour ce deck est déjà rangé avec lui.'))
       : blank(
           'box',
-          'Aucune carte à sortir',
-          'Tu ne possèdes encore aucune carte de ce deck. L’onglet « Manquantes » en donne la liste d’achat.',
+          $t('Aucune carte à sortir'),
+          $t('Tu ne possèdes encore aucune carte de ce deck. L’onglet « Manquantes » en donne la liste d’achat.'),
         );
   const done = sum(pick, ([i, q]) => (T.has(i.id) ? q : 0));
-  return `${d.loc ? '' : '<p class="sub">Va de boîte en boîte et coche ce que tu sors. À la fin, les cartes cochées sont rangées dans un emplacement au nom du deck.</p>'}<div class="bcount"><b id="tk">${N(done)} / ${N(n)} sorties</b><progress id="tkp" max="${n}" value="${done}" aria-hidden="true"></progress><button class="hot" data-act="d-picked">${d.loc ? 'Ranger les cochées avec le deck' : 'Monter le deck avec les cochées'}</button><button data-act="d-pickall">Tout cocher${pick.some(([i]) => busyDeck(i, d)) ? ' sauf les autres decks' : ''}</button>${display}</div>
+  return `${d.loc ? '' : `<p class="sub">${$t('Va de boîte en boîte et coche ce que tu sors. À la fin, les cartes cochées sont rangées dans un emplacement au nom du deck.')}</p>`}<div class="bcount"><b id="tk">${$t('{0} / {1} sorties', N(done), N(n))}</b><progress id="tkp" max="${n}" value="${done}" aria-hidden="true"></progress><button class="hot" data-act="d-picked">${d.loc ? $t('Ranger les cochées avec le deck') : $t('Monter le deck avec les cochées')}</button><button data-act="d-pickall">${$t('Tout cocher')}${pick.some(([i]) => busyDeck(i, d)) ? $t(' sauf les autres decks') : ''}</button>${display}</div>
   ${[...groupBy(pick, x => x[0].loc)]
     .sort((a, b) => !!busyDeck(a[1][0][0], d) - !!busyDeck(b[1][0][0], d) || cmp(locName(a[0]), locName(b[0])))
     .map(
       ([l, xs]) =>
-        `<section class="sec wide"${busyDeck(xs[0][0], d) ? ' data-busy' : ''}><h3>${esc(locName(l))} <span>${N(sum(xs, x => x[1]))}</span>${busyDeck(xs[0][0], d) ? `<span class="tag">Utilisées par le deck ${esc(busyDeck(xs[0][0], d))}</span><button class="all" data-act="d-picksec">Cocher</button>` : ''}</h3><div class="${isPic() ? 'grid dg' : 'lines'} picking">${xs
+        `<section class="sec wide"${busyDeck(xs[0][0], d) ? ' data-busy' : ''}><h3>${esc(locName(l))} <span>${N(sum(xs, x => x[1]))}</span>${busyDeck(xs[0][0], d) ? `<span class="tag">${$t('Utilisées par le deck {0}', esc(busyDeck(xs[0][0], d)))}</span><button class="all" data-act="d-picksec">${$t('Cocher')}</button>` : ''}</h3><div class="${isPic() ? 'grid dg' : 'lines'} picking">${xs
           .sort((a, b) => cmp(title(a[0]), title(b[0])))
           .map(([i, q]) =>
             isPic()
@@ -3302,23 +3341,23 @@ function tabMiss(d, al, display) {
       ? `<article class="card" ${act}><button class="face" data-act="d-card" aria-label="${esc(name)}">${html}</button>${q > 1 ? `<span class="q">×${q}</span>` : ''}<b class="nm">${esc(name)}</b><small>${esc(sub)}</small></article>`
       : `<div class="ml" ${act} data-img="${esc(img)}"><button class="lnk" data-act="d-card">${q > 1 ? q + ' × ' : ''}${esc(name)}</button><small>${esc(sub)}</small></div>`;
   const cls = isPic() ? 'grid dg' : 'lines';
-  return `${M.length ? `<div class="bcount"><b>${pl(missOf(al), 'carte')} à acheter</b><span>environ ${E(missCost(al))}, au prix du jour quand il est connu</span><button class="hot" data-act="d-copymiss">${ico('copy')}Copier la liste d’achat</button>${display}</div><div class="${cls}">${M.map(([c, q]) => row(faceK(c), infoK(c.k)?.img || '', nameK(c), q, infoK(c.k)?.eur != null ? E(infoK(c.k).eur) : 'Prix inconnu', `data-k="${esc(c.k)}"`)).join('')}</div>` : blank('check', 'Il ne te manque rien', 'Tu possèdes toutes les cartes de ce deck.')}`;
+  return `${M.length ? `<div class="bcount"><b>${$t('{0} à acheter', pl(missOf(al), 'carte'))}</b><span>${$t('environ {0}, au prix du jour quand il est connu', E(missCost(al)))}</span><button class="hot" data-act="d-copymiss">${ico('copy')}${$t('Copier la liste d’achat')}</button>${display}</div><div class="${cls}">${M.map(([c, q]) => row(faceK(c), infoK(c.k)?.img || '', nameK(c), q, infoK(c.k)?.eur != null ? E(infoK(c.k).eur) : $t('Prix inconnu'), `data-k="${esc(c.k)}"`)).join('')}</div>` : blank('check', $t('Il ne te manque rien'), $t('Tu possèdes toutes les cartes de ce deck.'))}`;
 }
 const deckLine = (d, al) => {
   const n = deckSize(d),
     goal = goalSize(d),
     worth = sum(played(d), c => c.q * cprice(al, c));
-  return `<span>${label(FORMATS, d.format)}</span><span${goal && n > goal && d.format === 'commander' ? ' class="bad"' : ''}><b>${N(n)}</b>${goal ? ` / ${goal}` : ''} ${n > 1 || goal ? 'cartes' : 'carte'}</span>${worth ? `<span title="Au prix du jour, cartes manquantes comprises">${E(worth)}</span>` : ''}${identity(d).length ? `<span>${dots(identity(d))}</span>` : ''}<span>${d.loc ? `Rangé dans <a href="#location-${esc(d.loc)}">${esc(locName(d.loc))}</a>` : 'Deck virtuel'}</span>`;
+  return `<span>${label(FORMATS, d.format)}</span><span${goal && n > goal && d.format === 'commander' ? ' class="bad"' : ''}><b>${N(n)}</b>${goal ? ` / ${goal}` : ''} ${n > 1 || goal ? $t('cartes') : $t('carte')}</span>${worth ? `<span title="${$t('Au prix du jour, cartes manquantes comprises')}">${E(worth)}</span>` : ''}${identity(d).length ? `<span>${dots(identity(d))}</span>` : ''}<span>${d.loc ? `${$t('Rangé dans')} <a href="#location-${esc(d.loc)}">${esc(locName(d.loc))}</a>` : $t('Deck virtuel')}</span>`;
 };
 function deckTabs(d, al) {
   const nPick = sum([...al.values()], a => sum([...a.pick, ...a.busy], x => x[1])),
     n = q => (q ? `<b class="badge">${N(q)}</b>` : '');
   return [
-    ['deck', 'Cartes'],
-    ['build', 'Construire'],
-    ['pick', `À sortir${n(nPick)}`],
-    ['missing', `Manquantes${n(missOf(al))}`],
-    ['stats', 'Analyse'],
+    ['deck', $t('Cartes')],
+    ['build', $t('Construire')],
+    ['pick', $t('À sortir{0}', n(nPick))],
+    ['missing', $t('Manquantes{0}', n(missOf(al)))],
+    ['stats', $t('Analyse')],
   ]
     .map(([k, l]) => `<button role="tab" data-act="tab" data-k="${k}" aria-selected="${deckTab === k}">${l}</button>`)
     .join('');
@@ -3365,16 +3404,16 @@ function pageDeck(id) {
     deckTab === 'deck'
       ? DVIEWS
       : [
-          ['grid', 'Images', 'grid'],
-          ['list', 'Liste', 'list'],
+          ['grid', $t('Images'), 'grid'],
+          ['list', $t('Liste'), 'list'],
         ],
     deckTab === 'deck' ? pref.dview : isPic() ? 'grid' : 'list',
-    'Affichage',
+    $t('Affichage'),
   )}${
     deckTab === 'deck' || isPic()
       ? menu(
-          'Affichage',
-          `${deckTab === 'deck' ? `<label>Regrouper par<select id="p-dg" data-p="dgroup">${opt(DGROUPS, pref.dgroup)}</select></label><label>Trier par<select id="p-ds" data-p="dsort">${opt(DSORTS, pref.dsort)}</select></label>` : ''}${isPic() ? `<label>Taille des images<select id="p-dz" data-p="dsize">${opt(SIZES, pref.dsize)}</select></label>` : ''}`,
+          $t('Affichage'),
+          `${deckTab === 'deck' ? `<label>${$t('Regrouper par')}<select id="p-dg" data-p="dgroup">${opt(DGROUPS, pref.dgroup)}</select></label><label>${$t('Trier par')}<select id="p-ds" data-p="dsort">${opt(DSORTS, pref.dsort)}</select></label>` : ''}${isPic() ? `<label>${$t('Taille des images')}<select id="p-dz" data-p="dsize">${opt(SIZES, pref.dsize)}</select></label>` : ''}`,
           { icon: 'filter', bare: deckTab !== 'deck', cls: 'form' },
         )
       : ''
@@ -3388,7 +3427,7 @@ function pageDeck(id) {
           ? tabMiss(d, al, display)
           : deckTab === 'stats'
             ? nS
-              ? `<section class="mini"><div><h3>Courbe de mana, moyenne ${avg.toFixed(2).replace('.', ',')}</h3>${curve(spells.map(c => [infoK(c.k).cmc, c.q]))}</div><div><h3>Types</h3>${bars([...groupBy(p, c => typeOfCard(infoK(c.k)))].map(([t, cs]) => [TYPES_PL[t], sum(cs, c => c.q)]).sort((a, b) => b[1] - a[1]))}<p class="sub">${pl(lands, 'terrain')}. Valeur ${E(sum(p, c => c.q * cprice(al, c)))}.</p></div><div><h3>Couleurs, hors terrains</h3>${bars(
+              ? `<section class="mini"><div><h3>${$t('Courbe de mana, moyenne {0}', N2(avg))}</h3>${curve(spells.map(c => [infoK(c.k).cmc, c.q]))}</div><div><h3>${$t('Types')}</h3>${bars([...groupBy(p, c => typeOfCard(infoK(c.k)))].map(([t, cs]) => [TYPES_PL[t], sum(cs, c => c.q)]).sort((a, b) => b[1] - a[1]))}<p class="sub">${$t('{0}. Valeur {1}.', pl(lands, 'terrain'), E(sum(p, c => c.q * cprice(al, c))))}</p></div><div><h3>${$t('Couleurs, hors terrains')}</h3>${bars(
                   COLORS.map(([k, n]) => [
                     n,
                     sum(
@@ -3402,16 +3441,16 @@ function pageDeck(id) {
                 )}</div></section>`
               : blank(
                   'chart',
-                  'Rien à analyser pour l’instant',
-                  'Ajoute des cartes : la courbe de mana, les types et les couleurs s’affichent ici.',
-                  '<button class="hot" data-act="tab" data-k="build">Ajouter des cartes</button>',
+                  $t('Rien à analyser pour l’instant'),
+                  $t('Ajoute des cartes : la courbe de mana, les types et les couleurs s’affichent ici.'),
+                  `<button class="hot" data-act="tab" data-k="build">${$t('Ajouter des cartes')}</button>`,
                 )
-            : `<div class="tools dfind">${findBox('d-q', DF.q, 'Chercher dans le deck', 'Chercher dans le deck')}${chk.problems.size ? `<button data-act="d-bad" class="danger" aria-pressed="${DF.bad}">${ico('alert')}Illégales<b class="badge">${N(chk.problems.size)}</b></button>` : ''}${display}<button data-act="selmode" aria-pressed="${selMode}" title="Sélectionner des cartes pour les déplacer ou les retirer">${ico('select')}<span>Sélectionner</span></button></div>${searchNotes(compile(DF.q))}${leg.length ? `<p class="row ask">${ico('spark')}Qui mène ce deck ? ${setCmdButtons(leg)}</p>` : ''}${deckCards(d, al, chk)}`;
+            : `<div class="tools dfind">${findBox('d-q', DF.q, $t('Chercher dans le deck'), $t('Chercher dans le deck'))}${chk.problems.size ? `<button data-act="d-bad" class="danger" aria-pressed="${DF.bad}">${ico('alert')}${$t('Illégales')}<b class="badge">${N(chk.problems.size)}</b></button>` : ''}${display}<button data-act="selmode" aria-pressed="${selMode}" title="${$t('Sélectionner des cartes pour les déplacer ou les retirer')}">${ico('select')}<span>${$t('Sélectionner')}</span></button></div>${searchNotes(compile(DF.q))}${leg.length ? `<p class="row ask">${ico('spark')}${$t('Qui mène ce deck ? {0}', setCmdButtons(leg))}</p>` : ''}${deckCards(d, al, chk)}`;
   $('#main').innerHTML =
-    `<section class="dhead${slim ? ' slim' : ''}${art ? ' lit' : ''}">${art ? `<img class="art" src="${esc(art)}" alt="">` : ''}${cov && !slim ? `<div class="cov card${hero && sel.has(cid(cov)) ? ' on' : ''}${hero && chk.by.has(cid(cov)) ? ' ill' : ''}" ${hero ? `data-g="${esc(cid(cov))}" ` : ''}data-k="${esc(cov.k)}"><button class="face" data-act="d-card" aria-label="${esc(nameK(cov))}">${cface(al, cov)}${hero && chk.by.has(cid(cov)) ? '<span class="alert" aria-hidden="true">!</span>' : ''}</button>${hero ? ck(cid(cov), nameK(cov)) : ''}</div>` : ''}<div class="head"><a class="back" href="#decks">${ico('back')}Decks</a><h1>${esc(d.name)}</h1><p id="dsum">${deckLine(d, al)}</p></div>
-  <div class="row">${slim ? '' : `<button class="hot" data-act="tab" data-k="build">${ico('plus')}Ajouter des cartes</button>`}<button data-act="${d.loc ? 'd-unmount' : 'd-mount'}" title="${d.loc ? 'Rendre le deck virtuel et choisir où vont ses cartes' : 'Rassembler les cartes du deck dans un emplacement'}">${ico('box')}${d.loc ? 'Démonter' : 'Monter le deck'}</button>${menu(
-    'Autres actions',
-    `<button data-act="d-edit">${ico('edit')}Nom, format, rangement</button><button data-act="d-paste">${ico('paste')}Coller une liste</button><button data-act="d-copy">${ico('copy')}Copier la liste</button><hr><button class="danger" data-act="d-del">${ico('trash')}Supprimer le deck</button>`,
+    `<section class="dhead${slim ? ' slim' : ''}${art ? ' lit' : ''}">${art ? `<img class="art" src="${esc(art)}" alt="">` : ''}${cov && !slim ? `<div class="cov card${hero && sel.has(cid(cov)) ? ' on' : ''}${hero && chk.by.has(cid(cov)) ? ' ill' : ''}" ${hero ? `data-g="${esc(cid(cov))}" ` : ''}data-k="${esc(cov.k)}"><button class="face" data-act="d-card" aria-label="${esc(nameK(cov))}">${cface(al, cov)}${hero && chk.by.has(cid(cov)) ? '<span class="alert" aria-hidden="true">!</span>' : ''}</button>${hero ? ck(cid(cov), nameK(cov)) : ''}</div>` : ''}<div class="head"><a class="back" href="#decks">${ico('back')}${$t('Decks')}</a><h1>${esc(d.name)}</h1><p id="dsum">${deckLine(d, al)}</p></div>
+  <div class="row">${slim ? '' : `<button class="hot" data-act="tab" data-k="build">${ico('plus')}${$t('Ajouter des cartes')}</button>`}<button data-act="${d.loc ? 'd-unmount' : 'd-mount'}" title="${d.loc ? $t('Rendre le deck virtuel et choisir où vont ses cartes') : $t('Rassembler les cartes du deck dans un emplacement')}">${ico('box')}${d.loc ? $t('Démonter') : $t('Monter le deck')}</button>${menu(
+    $t('Autres actions'),
+    `<button data-act="d-edit">${ico('edit')}${$t('Nom, format, rangement')}</button><button data-act="d-paste">${ico('paste')}${$t('Coller une liste')}</button><button data-act="d-copy">${ico('copy')}${$t('Copier la liste')}</button><hr><button class="danger" data-act="d-del">${ico('trash')}${$t('Supprimer le deck')}</button>`,
   )}</div>${strip(colorShares(mixOf(d)))}</section>
   <div class="tabs" role="tablist" id="dtabs">${deckTabs(d, al)}</div><div id="dwarn">${deckWarnings(d, chk)}</div><div id="tab" style="--w:${+pref.dsize || 180}px">${body}</div>`;
   document.title = d.name;
@@ -3439,17 +3478,17 @@ const deckPairs = () => {
 async function deckMove() {
   const p = deckPairs(),
     n = sum(p, x => x[1]);
-  if (!n) return toast('Aucun exemplaire à déplacer : tu ne possèdes pas ces cartes');
+  if (!n) return toast($t('Aucun exemplaire à déplacer : tu ne possèdes pas ces cartes'));
   const from = [...groupBy(p, x => x[0].loc)]
     .map(
       ([l, xs]) =>
-        `${N(sum(xs, x => x[1]))} dans ${esc(locName(l))}${busyDeck(xs[0][0], S.decks.get(deckId)) ? ` (deck ${esc(busyDeck(xs[0][0], S.decks.get(deckId)))})` : ''}`,
+        `${$t('{0} dans {1}', N(sum(xs, x => x[1])), esc(locName(l)))}${busyDeck(xs[0][0], S.decks.get(deckId)) ? ` ${$t('(deck {0})', esc(busyDeck(xs[0][0], S.decks.get(deckId))))}` : ''}`,
     )
     .join(', ');
   const r = await askLoc(
-    `Déplacer ${pl(n, 'carte')}`,
-    `<p>Actuellement : ${from}.</p><label><input type="checkbox" name="off"> Les retirer aussi de la liste du deck</label>`,
-    'Déplacer',
+    $t('Déplacer {0}', pl(n, 'carte')),
+    `<p>${$t('Actuellement : {0}.', from)}</p><label><input type="checkbox" name="off"> ${$t('Les retirer aussi de la liste du deck')}</label>`,
+    $t('Déplacer'),
   );
   if (!r) return;
   const m = merger();
@@ -3463,15 +3502,15 @@ async function deckMove() {
   const d = S.decks.get(deckId),
     P = { ...(r.add && { locations: { put: [r.add] } }), ...m.patch };
   if (r.off) P.decks = { put: [{ ...d, cards: d.cards.filter(c => !sel.has(cid(c))) }] };
-  if (!k && !r.off) return toast('Ces cartes y sont déjà');
+  if (!k && !r.off) return toast($t('Ces cartes y sont déjà'));
   sel.clear();
-  apply(P, `${pl(k, 'carte')} vers ${r.add?.name ?? locName(r.loc)}`);
+  apply(P, $t('{0} vers {1}', pl(k, 'carte'), r.add?.name ?? locName(r.loc)));
 }
 async function deckZone() {
   const r = await ask(
-    'Changer de zone',
-    `<label>Zone<select name="z">${opt(ZONES, 'main')}</select></label>`,
-    'Changer',
+    $t('Changer de zone'),
+    `<label>${$t('Zone')}<select name="z">${opt(ZONES, 'main')}</select></label>`,
+    $t('Changer'),
   );
   if (!r) return;
   const d = S.decks.get(deckId),
@@ -3488,7 +3527,7 @@ async function deckZone() {
   setDeck(
     d,
     cs.filter(c => c.q > 0),
-    'Zone changée',
+    $t('Zone changée'),
   );
 }
 function ticked() {
@@ -3497,7 +3536,7 @@ function ticked() {
     q = l => sum(l, c => +c.dataset.pick.split('|')[1]);
   ticks[deckId] = on.map(c => c.dataset.pick.split('|')[0]);
   saveTicks();
-  $('#tk').textContent = `${N(q(on))} / ${N(q(all))} sorties`;
+  $('#tk').textContent = $t('{0} / {1} sorties', N(q(on)), N(q(all)));
   $('#tkp').value = q(on);
 }
 const setDeck = (d, cs, msg) => apply({ decks: { put: [{ ...d, cards: cs }] } }, msg);
@@ -3512,7 +3551,7 @@ const editCard = (d, k, z, f) => {
 /* ---------- Statistics ---------- */
 const bars = (rows, f = N, dots) => {
   const max = Math.max(...rows.map(r => r[1]), 1);
-  return `<div class="bars">${rows.map(([l, v, k, tip]) => `<div class="b" title="${esc(tip || `${l} : ${f(v)}`)}"><span>${esc(l)}</span><span class="t"><i${dots ? ` data-c="${k}"` : ''} style="width:${((v / max) * 100).toFixed(2)}%"></i></span><b>${f(v)}</b></div>`).join('')}</div>`;
+  return `<div class="bars">${rows.map(([l, v, k, tip]) => `<div class="b" title="${esc(tip || `${l}${$t(' : ')}${f(v)}`)}"><span>${esc(l)}</span><span class="t"><i${dots ? ` data-c="${k}"` : ''} style="width:${((v / max) * 100).toFixed(2)}%"></i></span><b>${f(v)}</b></div>`).join('')}</div>`;
 };
 function curve(list) {
   const c = Array(8).fill(0);
@@ -3520,7 +3559,7 @@ function curve(list) {
     c[Math.min(7, Math.floor(m))] += q;
   });
   const max = Math.max(...c, 1);
-  return `<div class="curve">${c.map((v, i) => `<div title="Coût ${i === 7 ? '7 ou plus' : i} : ${pl(v, 'carte')}"><b>${v ? N(v) : ''}</b><i style="height:${((v / max) * 100).toFixed(1)}%"></i><span>${i === 7 ? '7+' : i}</span></div>`).join('')}</div>`;
+  return `<div class="curve">${c.map((v, i) => `<div title="${$t('Coût {0} : {1}', i === 7 ? $t('7 ou plus') : i, pl(v, 'carte'))}"><b>${v ? N(v) : ''}</b><i style="height:${((v / max) * 100).toFixed(1)}%"></i><span>${i === 7 ? '7+' : i}</span></div>`).join('')}</div>`;
 }
 function pageStats() {
   if (!S.items.size) return empty();
@@ -3584,19 +3623,19 @@ function pageStats() {
       .slice(0, 10);
   const wait =
     known.length < real.length
-      ? `<p class="sub">Couleurs, coûts et types portent sur ${pl(Q(known), 'carte')} : Scryfall n’a pas encore renseigné les autres.</p>`
+      ? `<p class="sub">${$t('Couleurs, coûts et types portent sur {0} : Scryfall n’a pas encore renseigné les autres.', pl(Q(known), 'carte'))}</p>`
       : '';
   const fig = (v, l) => `<div><b>${v}</b><span>${l}</span></div>`;
-  document.title = 'Statistiques';
+  document.title = $t('Statistiques');
   $('#main').innerHTML =
-    `<section class="lead"><div><h1>${half ? `La moitié de la valeur tient dans ${pl(half, 'carte')} sur ${N(total)}` : pl(total, 'carte')}</h1>
-  <div class="figs">${fig(E(val), 'valeur actuelle')}${fig(E(scan), 'valeur aux prix du scan')}${fig(N(names.size), 'noms différents')}${fig(N(sets.length), 'éditions, hors jetons')}${fig(N(extra), 'copies au-delà de 4, hors terrains de base')}</div></div>
-  ${rose(sharesOf(all), (k, v) => `${label(COLORS, k)} : ${N(Math.round(v * 100))} %`)}</section>
-  <section class="top"><h2>Tes cartes les plus chères</h2><div class="strip">${top.map(i => `<article class="card" data-i="${esc(i.id)}"><button class="face" data-act="card-i" aria-label="${esc(title(i))}">${pic(i)}</button>${hueOf(i)}<b class="nm">${E(price(i))}</b><small>${esc(locName(i.loc))}</small></article>`).join('')}</div></section>
+    `<section class="lead"><div><h1>${half ? $t('La moitié de la valeur tient dans {0} sur {1}', pl(half, 'carte'), N(total)) : pl(total, 'carte')}</h1>
+  <div class="figs">${fig(E(val), $t('valeur actuelle'))}${fig(E(scan), $t('valeur aux prix du scan'))}${fig(N(names.size), $t('noms différents'))}${fig(N(sets.length), $t('éditions, hors jetons'))}${fig(N(extra), $t('copies au-delà de 4, hors terrains de base'))}</div></div>
+  ${rose(sharesOf(all), (k, v) => `${label(COLORS, k)}${$t(' : ')}${N(Math.round(v * 100))}${$t(' %')}`)}</section>
+  <section class="top"><h2>${$t('Tes cartes les plus chères')}</h2><div class="strip">${top.map(i => `<article class="card" data-i="${esc(i.id)}"><button class="face" data-act="card-i" aria-label="${esc(title(i))}">${pic(i)}</button>${hueOf(i)}<b class="nm">${E(price(i))}</b><small>${esc(locName(i.loc))}</small></article>`).join('')}</div></section>
   ${wait}<div class="panels">
   ${
     known.length
-      ? `<section><h2>Couleurs</h2>${bars(cnt(bucket, COLORS), N, true)}</section><section><h2>Courbe de mana, hors terrains</h2>${curve(known.filter(i => mainType(i) !== 'Land').map(i => [card(i).cmc, i.qty]))}</section><section><h2>Types</h2>${bars(
+      ? `<section><h2>${$t('Couleurs')}</h2>${bars(cnt(bucket, COLORS), N, true)}</section><section><h2>${$t('Courbe de mana, hors terrains')}</h2>${curve(known.filter(i => mainType(i) !== 'Land').map(i => [card(i).cmc, i.qty]))}</section><section><h2>${$t('Types')}</h2>${bars(
           cnt(
             mainType,
             TYPES.map(([k]) => [k, TYPES_PL[k]]),
@@ -3604,24 +3643,29 @@ function pageStats() {
         )}</section>`
       : ''
   }
-  <section><h2>Raretés</h2>${bars(RAR.map(([k, n]) => [n, Q(real.filter(i => i.rarity === k))]).filter(x => x[1]))}</section>
-  <section><h2>Valeur par emplacement</h2>${bars(
+  <section><h2>${$t('Raretés')}</h2>${bars(RAR.map(([k, n]) => [n, Q(real.filter(i => i.rarity === k))]).filter(x => x[1]))}</section>
+  <section><h2>${$t('Valeur par emplacement')}</h2>${bars(
     locs()
       .map(l => [l.name, V(all.filter(i => i.loc === l.id))])
       .sort((a, b) => b[1] - a[1]),
     E,
   )}</section>
-  <section><h2>Éditions les plus présentes</h2>${bars(bySet.map(s => [s.n, s.q]))}</section>
+  <section><h2>${$t('Éditions les plus présentes')}</h2>${bars(bySet.map(s => [s.n, s.q]))}</section>
   ${
     comp.length
-      ? `<section><h2>Éditions les plus complètes</h2>${bars(
-          comp.map(s => [s.n, (s.own / s.size) * 100, '', `${s.n} : ${s.own} cartes différentes sur ${s.size}`]),
+      ? `<section><h2>${$t('Éditions les plus complètes')}</h2>${bars(
+          comp.map(s => [
+            s.n,
+            (s.own / s.size) * 100,
+            '',
+            $t('{0} : {1} cartes différentes sur {2}', s.n, s.own, s.size),
+          ]),
           v => Math.round(v) + ' %',
         )}</section>`
       : ''
   }
-  <section><h2>Le plus d’exemplaires</h2>${bars(dup)}</section></div>
-  ${cmds.length ? `<section class="cmds"><h2>${pl(cmds.length, 'commandant possible', 'commandants possibles')} dans ta collection</h2><p>Classés par nombre de sorts différents que tu possèdes déjà dans leur identité couleur.</p><div class="lords">${cmds.map(x => `<article class="lord" data-i="${esc(x.i.id)}"><button class="face" data-act="card-i" aria-label="${esc(title(x.i))}">${pic(x.i)}</button><span><b>${esc(title(x.i))}</b><span class="ids">${dots(x.c.ci) || pip('C')}</span><span>${pl(x.n, 'sort jouable', 'sorts jouables')}</span><button data-act="start" data-id="${esc(x.i.id)}">Commencer un deck</button></span></article>`).join('')}</div></section>` : ''}`;
+  <section><h2>${$t('Le plus d’exemplaires')}</h2>${bars(dup)}</section></div>
+  ${cmds.length ? `<section class="cmds"><h2>${$t('{0} dans ta collection', pl(cmds.length, 'commandant possible', 'commandants possibles'))}</h2><p>${$t('Classés par nombre de sorts différents que tu possèdes déjà dans leur identité couleur.')}</p><div class="lords">${cmds.map(x => `<article class="lord" data-i="${esc(x.i.id)}"><button class="face" data-act="card-i" aria-label="${esc(title(x.i))}">${pic(x.i)}</button><span><b>${esc(title(x.i))}</b><span class="ids">${dots(x.c.ci) || pip('C')}</span><span>${pl(x.n, 'sort jouable', 'sorts jouables')}</span><button data-act="start" data-id="${esc(x.i.id)}">${$t('Commencer un deck')}</button></span></article>`).join('')}</div></section>` : ''}`;
 }
 
 /* ---------- App: version, updates, network access ---------- */
@@ -3640,8 +3684,8 @@ function drawUpdate() {
   if (!on) return;
   box.innerHTML =
     u.status === 'installing'
-      ? '<b>Installation…</b><span>L’application redémarre toute seule.</span>'
-      : `<b>Version ${esc(u.version)} disponible</b>${u.status === 'installer-required' ? '<span>Celle-ci demande de relancer l’installeur. Ta collection est conservée.</span>' : ''}<div class="row">${u.status === 'available' ? '<button class="hot" data-act="update-install">Mettre à jour</button>' : link(u.url, 'Télécharger')}${u.status === 'available' ? link(u.url, 'Nouveautés') : ''}<button data-act="update-dismiss">Plus tard</button></div>`;
+      ? `<b>${$t('Installation…')}</b><span>${$t('L’application redémarre toute seule.')}</span>`
+      : `<b>${$t('Version {0} disponible', esc(u.version))}</b>${u.status === 'installer-required' ? `<span>${$t('Celle-ci demande de relancer l’installeur. Ta collection est conservée.')}</span>` : ''}<div class="row">${u.status === 'available' ? `<button class="hot" data-act="update-install">${$t('Mettre à jour')}</button>` : link(u.url, $t('Télécharger'))}${u.status === 'available' ? link(u.url, $t('Nouveautés')) : ''}<button data-act="update-dismiss">${$t('Plus tard')}</button></div>`;
 }
 async function readApp(first) {
   try {
@@ -3650,24 +3694,27 @@ async function readApp(first) {
     return;
   }
   drawUpdate();
-  if (first && APP.justUpdated) toast(`Rosace ${APP.version} est installée`);
+  if (first && APP.justUpdated) toast($t('Rosace {0} est installée', APP.version));
 }
 const UPDATE_ERRORS = {
-  signature: 'signature invalide, mise à jour refusée',
-  payload: 'contenu de la mise à jour invalide',
-  network: 'GitHub est injoignable',
+  signature: $t('signature invalide, mise à jour refusée'),
+  payload: $t('contenu de la mise à jour invalide'),
+  network: $t('GitHub est injoignable'),
 };
 const updateText = () => {
   const u = APP.update || {};
   return (
     {
-      'up-to-date': 'Tu as la dernière version.',
-      available: `La version ${u.version} est prête à installer.`,
-      'installer-required': `La version ${u.version} demande de relancer l’installeur.`,
-      rejected: `La version ${u.version} n’a pas réussi à démarrer, la précédente a été remise. La prochaine version sera proposée normalement.`,
-      error: `Vérification impossible : ${UPDATE_ERRORS[u.code] || u.message || 'erreur inconnue'}.`,
-      disabled: 'Mise à jour désactivée dans cette version de développement.',
-    }[u.status] || 'Pas encore vérifié.'
+      'up-to-date': $t('Tu as la dernière version.'),
+      available: $t('La version {0} est prête à installer.', u.version),
+      'installer-required': $t('La version {0} demande de relancer l’installeur.', u.version),
+      rejected: $t(
+        'La version {0} n’a pas réussi à démarrer, la précédente a été remise. La prochaine version sera proposée normalement.',
+        u.version,
+      ),
+      error: $t('Vérification impossible : {0}.', UPDATE_ERRORS[u.code] || u.message || $t('erreur inconnue')),
+      disabled: $t('Mise à jour désactivée dans cette version de développement.'),
+    }[u.status] || $t('Pas encore vérifié.')
   );
 };
 setInterval(() => {
@@ -3680,49 +3727,53 @@ function settings() {
     if (dlg.open) dlgRender?.();
   });
   liveDlg(
-    () => `<h2>Réglages</h2>
-  <section class="set"><h3>Affichage</h3>
-  <label>Thème<select data-p="theme">${opt(
+    () => `<h2>${$t('Réglages')}</h2>
+  <section class="set"><h3>${$t('Affichage')}</h3>
+  <label>${$t('Langue')}<select data-p="lang">${opt([['', $t('Comme l’appareil')], ...UI_LANGS], pref.lang ?? '')}</select></label><label>${$t('Thème')}<select data-p="theme">${opt(
     [
-      ['dark', 'Sombre'],
-      ['light', 'Clair'],
-      ['auto', 'Comme l’appareil'],
+      ['dark', $t('Sombre')],
+      ['light', $t('Clair')],
+      ['auto', $t('Comme l’appareil')],
     ],
     pref.theme,
-  )}</select></label><label>Images des cartes<select data-p="img">${opt(
+  )}</select></label><label>${$t('Images des cartes')}<select data-p="img">${opt(
     [
-      ['card', 'Dans la langue de la carte'],
-      ['en', 'Toujours en anglais'],
+      ['card', $t('Dans la langue de la carte')],
+      ['en', $t('Toujours en anglais')],
     ],
     pref.img,
   )}</select></label>
-  <label>Relief 3D au survol<select data-p="tilt">${opt(
+  <label>${$t('Relief 3D au survol')}<select data-p="tilt">${opt(
     [
-      ['1', 'Activé'],
-      ['', 'Désactivé'],
+      ['1', $t('Activé')],
+      ['', $t('Désactivé')],
     ],
     pref.tilt,
   )}</select></label></section>
-  <section class="set"><h3>Sauvegarde</h3><p>Une copie de ta collection est gardée chaque jour où tu la modifies${APP.dataDir ? `, dans <code>${esc(APP.dataDir)}</code>` : ''}.</p><div class="row"><button data-act="backup">Télécharger une sauvegarde</button><button data-act="restore">Restaurer…</button><button data-act="csv">Exporter en CSV ManaBox</button></div></section>
-  <section class="set"><h3>Prix</h3><p>Ceux de Cardmarket, en euros, fournis par Scryfall.</p><div class="row"><button data-act="prices">Actualiser les prix</button></div></section>
-  ${APP.network ? `<section class="set"><h3>Téléphone et tablette</h3>${APP.network.active ? `<p>Ouvre ce lien sur un appareil connecté au même wifi. Il contient une clé : ne le partage pas.</p>${APP.network.links.map(l => `<p class="row"><code>${esc(l)}</code><button data-act="copy-link" data-l="${esc(l)}">Copier</button></p>`).join('') || '<p>Aucun réseau détecté.</p>'}<div class="row"><button data-act="network-off">Couper l’accès</button></div>` : '<p>Consulte ta collection depuis un autre appareil du même wifi. L’accès se coupe quand tu fermes l’application.</p><div class="row"><button data-act="network-on">Autoriser l’accès par le wifi</button></div>'}</section>` : ''}
-  ${APP.local ? `<section class="set"><h3>Version ${esc(APP.version)}</h3>${APP.desktop ? `<p>${esc(updateText())}</p><div class="row">${APP.update?.status === 'available' ? '<button class="hot" data-act="update-install">Mettre à jour</button>' : APP.update?.status === 'installer-required' ? link(APP.update.url, 'Télécharger') : '<button data-act="update-check">Rechercher une mise à jour</button>'}</div>` : '<p>Lancée depuis le code source : mets-la à jour avec <code>git pull</code>.</p>'}</section>` : ''}
-  <section class="set"><h3>Repartir de zéro</h3><p>Efface les cartes et les emplacements. Tes decks restent.</p><div class="row"><button class="danger" data-act="wipe">${ico('trash')}Vider la collection…</button></div></section>`,
+  <section class="set"><h3>${$t('Sauvegarde')}</h3><p>${$t('Une copie de ta collection est gardée chaque jour où tu la modifies{0}.', APP.dataDir ? `${$t(', dans')} <code>${esc(APP.dataDir)}</code>` : '')}</p><div class="row"><button data-act="backup">${$t('Télécharger une sauvegarde')}</button><button data-act="restore">${$t('Restaurer…')}</button><button data-act="csv">${$t('Exporter en CSV ManaBox')}</button></div></section>
+  <section class="set"><h3>${$t('Prix des cartes')}</h3><p>${$t('Ceux de Cardmarket, en euros, fournis par Scryfall.')}</p><div class="row"><button data-act="prices">${$t('Actualiser les prix')}</button></div></section>
+  ${APP.network ? `<section class="set"><h3>${$t('Téléphone et tablette')}</h3>${APP.network.active ? `<p>${$t('Ouvre ce lien sur un appareil connecté au même wifi. Il contient une clé : ne le partage pas.')}</p>${APP.network.links.map(l => `<p class="row"><code>${esc(l)}</code><button data-act="copy-link" data-l="${esc(l)}">${$t('Copier')}</button></p>`).join('') || `<p>${$t('Aucun réseau détecté.')}</p>`}<div class="row"><button data-act="network-off">${$t('Couper l’accès')}</button></div>` : `<p>${$t('Consulte ta collection depuis un autre appareil du même wifi. L’accès se coupe quand tu fermes l’application.')}</p><div class="row"><button data-act="network-on">${$t('Autoriser l’accès par le wifi')}</button></div>`}</section>` : ''}
+  ${APP.local ? `<section class="set"><h3>${$t('Version {0}', esc(APP.version))}</h3>${APP.desktop ? `<p>${esc(updateText())}</p><div class="row">${APP.update?.status === 'available' ? `<button class="hot" data-act="update-install">${$t('Mettre à jour')}</button>` : APP.update?.status === 'installer-required' ? link(APP.update.url, $t('Télécharger')) : `<button data-act="update-check">${$t('Rechercher une mise à jour')}</button>`}</div>` : `<p>${$t('Lancée depuis le code source : mets-la à jour avec')} <code>git pull</code>.</p>`}</section>` : ''}
+  <section class="set"><h3>${$t('Repartir de zéro')}</h3><p>${$t('Efface les cartes et les emplacements. Tes decks restent.')}</p><div class="row"><button class="danger" data-act="wipe">${ico('trash')}${$t('Vider la collection…')}</button></div></section>`,
   );
 }
 async function restore(file) {
   try {
     const j = JSON.parse(await file.text());
     if (j.app !== 'collection-magic' || !Array.isArray(j.items))
-      throw new Error('ce fichier n’est pas une sauvegarde de Rosace');
+      throw new Error($t('ce fichier n’est pas une sauvegarde de Rosace'));
     if (
       !(await ask(
-        'Restaurer cette sauvegarde ?',
-        `<p>Elle contient ${pl(
-          sum(j.items, i => i.qty),
-          'carte',
-        )} et ${pl(j.decks.length, 'deck')}. Elle remplace tout ce qui est affiché aujourd’hui.</p>`,
-        'Restaurer',
+        $t('Restaurer cette sauvegarde ?'),
+        `<p>${$t(
+          'Elle contient {0} et {1}. Elle remplace tout ce qui est affiché aujourd’hui.',
+          pl(
+            sum(j.items, i => i.qty),
+            'carte',
+          ),
+          pl(j.decks.length, 'deck'),
+        )}</p>`,
+        $t('Restaurer'),
         true,
       ))
     )
@@ -3734,10 +3785,10 @@ async function restore(file) {
       P[t] = { put: j[t], del: [...S[t].keys()].filter(k => !ids.has(k)) };
     }
     dlg.close();
-    apply(P, 'Sauvegarde restaurée');
+    apply(P, $t('Sauvegarde restaurée'));
     sync();
   } catch (e) {
-    toast('Impossible de restaurer : ' + e.message, false, 9000);
+    toast($t('Impossible de restaurer : {0}', e.message), false, 9000);
   }
 }
 
@@ -3785,7 +3836,7 @@ function drawQuick() {
       `<a href="${h}"${here === h ? ' aria-current="page"' : ''}><span>${esc(name)}</span>${end}</a>`,
     html = `${
       S.decks.size
-        ? `<h2>Decks</h2>${[...S.decks.values()]
+        ? `<h2>${$t('Decks')}</h2>${[...S.decks.values()]
             .sort((a, b) => cmp(a.name, b.name))
             .map(d =>
               row(
@@ -3800,7 +3851,7 @@ function drawQuick() {
         : ''
     }${
       S.locations.size
-        ? `<h2>Emplacements</h2>${locs()
+        ? `<h2>${$t('Emplacements')}</h2>${locs()
             .map(l => row('#location-' + esc(l.id), l.name, `<small>${N(n.get(l.id) || 0)}</small>`))
             .join('')}`
         : ''
@@ -3883,7 +3934,7 @@ const ACT = {
   syntax: () => {
     dlgRender = null;
     openDlg(
-      `<h2>Recherche avancée</h2><p>Combine ces critères pour trouver exactement ce que tu cherches.</p>${syntaxTable()}`,
+      `<h2>${$t('Recherche avancée')}</h2><p>${$t('Combine ces critères pour trouver exactement ce que tu cherches.')}</p>${syntaxTable()}`,
       'wide',
     );
   },
@@ -3976,7 +4027,7 @@ const ACT = {
   'b-del': () => bulkDel(chosen()),
   'b-edit': () => bulkEdit(chosen()),
   'b-deck': () => addToDeck(chosen()),
-  'b-csv': () => download(`cartes-${today()}.csv`, toCSV(chosen()), 'text/csv'),
+  'b-csv': () => download($t('cartes-{0}.csv', today()), toCSV(chosen()), 'text/csv'),
   flip: () => {
     face ^= 1;
     dlgRender();
@@ -3990,11 +4041,11 @@ const ACT = {
       i = el.closest('[data-i]').dataset.i,
       q = S.items.get(i).qty;
     m.take(i, 1);
-    apply(m.patch, q === 1 ? 'Dernier exemplaire retiré' : '');
+    apply(m.patch, q === 1 ? $t('Dernier exemplaire retiré') : '');
   },
   rm: el => {
     const i = S.items.get(el.closest('[data-i]').dataset.i);
-    apply({ items: { del: [i.id] } }, `${pl(i.qty, 'exemplaire')} ${i.qty > 1 ? 'supprimés' : 'supprimé'}`);
+    apply({ items: { del: [i.id] } }, `${pl(i.qty, 'exemplaire')} ${i.qty > 1 ? $t('supprimés') : $t('supprimé')}`);
   },
   part: el => bulkMove([S.items.get(el.closest('[data-i]').dataset.i)]),
   'add-it': el => {
@@ -4002,7 +4053,7 @@ const ACT = {
       P = {};
     let loc = $('#a-loc').value;
     if (loc === '+') {
-      const l = newLoc('Ma collection');
+      const l = newLoc($t('Ma collection'));
       P.locations = { put: [l] };
       loc = l.id;
     }
@@ -4039,12 +4090,12 @@ const ACT = {
     );
     apply(
       { ...P, ...m.patch },
-      `${qty > 1 ? `${N(qty)} × ` : ''}${c.n} ajoutée dans ${P.locations?.put[0].name ?? locName(loc)}`,
+      `${qty > 1 ? `${N(qty)} × ` : ''}${$t('{0} ajoutée dans {1}', c.n, P.locations?.put[0].name ?? locName(loc))}`,
     );
     const t = $('.add', el);
     if (t) {
       t.dataset.n = (+t.dataset.n || 0) + qty;
-      t.innerHTML = `${ico('check')}${N(+t.dataset.n)} ${+t.dataset.n > 1 ? 'ajoutées' : 'ajoutée'}`;
+      t.innerHTML = `${ico('check')}${N(+t.dataset.n)} ${+t.dataset.n > 1 ? $t('ajoutées') : $t('ajoutée')}`;
       t.classList.add('done');
     }
     if (P.locations) $('#a-loc').innerHTML = locOpts(loc);
@@ -4082,21 +4133,21 @@ const ACT = {
   'new-loc': async () => {
     const decks = [...S.decks.values()].sort((a, b) => cmp(a.name, b.name));
     const r = await ask(
-      'Nouvel emplacement',
-      `<label>Nom<input name="name" maxlength="80" placeholder="Boîte rouge"></label><label>Note<input name="note" maxlength="200"></label>
-  ${decks.length ? `<label>Y rassembler les cartes d’un deck<select name="deck">${opt([['', 'Non, créer un emplacement vide'], ...decks.map(d => [d.id, d.name])], '')}</select></label><div class="fordeck"><p class="sub">Les cartes du deck que tu possèdes sont déplacées ici, et le deck est noté comme monté dans cet emplacement. Sans nom, l’emplacement prend celui du deck.</p>${FROM_DECKS}</div>` : ''}`,
-      'Créer',
+      $t('Nouvel emplacement'),
+      `<label>${$t('Nom')}<input name="name" maxlength="80" placeholder="${$t('Boîte rouge')}"></label><label>${$t('Note')}<input name="note" maxlength="200"></label>
+  ${decks.length ? `<label>${$t('Y rassembler les cartes d’un deck')}<select name="deck">${opt([['', $t('Non, créer un emplacement vide')], ...decks.map(d => [d.id, d.name])], '')}</select></label><div class="fordeck"><p class="sub">${$t('Les cartes du deck que tu possèdes sont déplacées ici, et le deck est noté comme monté dans cet emplacement. Sans nom, l’emplacement prend celui du deck.')}</p>${FROM_DECKS}</div>` : ''}`,
+      $t('Créer'),
     );
     if (!r) return;
     const d = S.decks.get(r.deck),
       name = r.name.trim() || d?.name;
-    if (!name) return toast('Il faut un nom pour le nouvel emplacement');
+    if (!name) return toast($t('Il faut un nom pour le nouvel emplacement'));
     const l = { ...newLoc(name), note: r.note.trim() || null };
-    if (!d) return apply({ locations: { put: [l] } }, 'Emplacement créé');
+    if (!d) return apply({ locations: { put: [l] } }, $t('Emplacement créé'));
     const g = gather(d, l.id, r.busy);
     apply(
       { locations: { put: [l] }, decks: { put: [{ ...d, loc: l.id }] }, ...g.patch },
-      `Emplacement créé, ${pl(g.n, 'carte')} ${g.n > 1 ? 'rassemblées' : 'rassemblée'}`,
+      $t('Emplacement créé, {0} {1}', pl(g.n, 'carte'), g.n > 1 ? $t('rassemblées') : $t('rassemblée')),
     );
   },
   'edit-loc': el => editLoc(el.dataset.id),
@@ -4124,7 +4175,7 @@ const ACT = {
       n = sum(deckChosen(), c => c.q),
       cs = d.cards.filter(c => !sel.has(cid(c)));
     sel.clear();
-    setDeck(d, cs, `${pl(n, 'carte')} ${n > 1 ? 'retirées' : 'retirée'} de la liste du deck`);
+    setDeck(d, cs, $t('{0} {1} de la liste du deck', pl(n, 'carte'), n > 1 ? $t('retirées') : $t('retirée')));
   },
   'b-inc': el => moveCopy(builderCard(el), null, 'main'),
   'b-dec': el => {
@@ -4233,8 +4284,8 @@ const ACT = {
   },
   'sug-goals': async () => {
     const r = await ask(
-      'Objectifs du deck',
-      `<p>Combien de cartes tu vises dans chaque rôle, pour tous tes decks Commander. Ce sont des repères, pas des règles.</p>${ROLES.map(x => `<label>${esc(x.name)}<input type="number" name="${x.k}" min="0" max="99" value="${goalOf(x)}" required></label>`).join('')}`,
+      $t('Objectifs du deck'),
+      `<p>${$t('Combien de cartes tu vises dans chaque rôle, pour tous tes decks Commander. Ce sont des repères, pas des règles.')}</p>${ROLES.map(x => `<label>${esc(x.name)}<input type="number" name="${x.k}" min="0" max="99" value="${goalOf(x)}" required></label>`).join('')}`,
     );
     if (!r) return;
     pref.goals = Object.fromEntries(ROLES.map(x => [x.k, Math.max(0, Math.round(+r[x.k]) || 0)]));
@@ -4266,7 +4317,7 @@ const ACT = {
   start: el => {
     const i = S.items.get(el.dataset.id),
       d = mkDeck(title(i), 'commander', [{ k: keyOf(i), n: i.name, q: 1, z: 'cmd' }]);
-    apply({ decks: { put: [d] } }, 'Deck créé');
+    apply({ decks: { put: [d] } }, $t('Deck créé'));
     location.hash = '#deck-' + d.id;
   },
   'd-inc': el => {
@@ -4284,7 +4335,7 @@ const ACT = {
     setDeck(
       d,
       editCard(d, x.k, x.z, c => c.q--),
-      one ? 'Carte retirée du deck' : '',
+      one ? $t('Carte retirée du deck') : '',
     );
   },
   'set-cmd': el => {
@@ -4296,7 +4347,7 @@ const ACT = {
     setDeck(
       d,
       cs.filter(x => x.q > 0),
-      'Commandant choisi',
+      $t('Commandant choisi'),
     );
   },
   'd-card': (el, e) => {
@@ -4335,44 +4386,44 @@ const ACT = {
   'd-edit': async () => {
     const d = S.decks.get(deckId),
       r = await ask(
-        'Réglages du deck',
-        `<label>Nom<input name="name" required maxlength="80" value="${esc(d.name)}"></label><label>Format<select name="format">${opt(FORMATS, d.format)}</select></label>${deckKind(d.loc)}`,
-        'Enregistrer',
+        $t('Réglages du deck'),
+        `<label>${$t('Nom')}<input name="name" required maxlength="80" value="${esc(d.name)}"></label><label>${$t('Format')}<select name="format">${opt(FORMATS, d.format)}</select></label>${deckKind(d.loc)}`,
+        $t('Enregistrer'),
       );
     if (!r) return;
     const name = r.name.trim() || d.name,
       { loc, add } = deckLoc(r, name);
     apply(
       { ...(add && { locations: { put: [add] } }), decks: { put: [{ ...d, name, format: r.format, loc }] } },
-      'Deck enregistré',
+      $t('Deck enregistré'),
     );
   },
   'd-del': async () => {
     const d = S.decks.get(deckId);
     if (
       await ask(
-        `Supprimer le deck « ${d.name} » ?`,
-        '<p>Seule la liste disparaît, tes cartes restent dans la collection.</p>',
-        'Supprimer',
+        $t('Supprimer le deck « {0} » ?', d.name),
+        `<p>${$t('Seule la liste disparaît, tes cartes restent dans la collection.')}</p>`,
+        $t('Supprimer'),
         true,
       )
     ) {
-      apply({ decks: { del: [d.id] } }, 'Deck supprimé');
+      apply({ decks: { del: [d.id] } }, $t('Deck supprimé'));
       location.hash = '#decks';
     }
   },
   'd-copy': () => copy(deckText(S.decks.get(deckId))),
   'd-paste': async () => {
     const r = await ask(
-      'Coller une liste',
-      '<p>Les cartes s’ajoutent au deck.</p><label>Liste<textarea name="list" rows="10" required></textarea></label>',
-      'Ajouter',
+      $t('Coller une liste'),
+      `<p>${$t('Les cartes s’ajoutent au deck.')}</p><label>${$t('Liste')}<textarea name="list" rows="10" required></textarea></label>`,
+      $t('Ajouter'),
     );
     if (!r) return;
     const o = S.decks.get(deckId),
       d = { ...o, cards: o.cards.map(c => ({ ...c })) },
       lost = await mergeList(d, r.list);
-    apply({ decks: { put: [d] } }, lost.length ? 'Introuvables : ' + lost.join(', ') : 'Liste ajoutée');
+    apply({ decks: { put: [d] } }, lost.length ? $t('Introuvables : {0}', lost.join(', ')) : $t('Liste ajoutée'));
   },
   'd-copymiss': () => {
     const d = S.decks.get(deckId);
@@ -4400,7 +4451,7 @@ const ACT = {
   'd-picked': () => {
     const d = S.decks.get(deckId),
       l = $$('[data-pick]:checked').map(c => c.dataset.pick.split('|'));
-    if (!l.length) return toast('Coche d’abord les cartes sorties');
+    if (!l.length) return toast($t('Coche d’abord les cartes sorties'));
     const P = {};
     let loc = d.loc;
     if (!loc) {
@@ -4421,7 +4472,12 @@ const ACT = {
     saveTicks();
     apply(
       { ...P, ...m.patch },
-      `${pl(n, 'carte')} ${n > 1 ? 'rangées' : 'rangée'} dans ${P.locations?.put[0].name ?? locName(loc)}`,
+      $t(
+        '{0} {1} dans {2}',
+        pl(n, 'carte'),
+        n > 1 ? $t('rangées') : $t('rangée'),
+        P.locations?.put[0].name ?? locName(loc),
+      ),
     );
   },
   prices: () => {
@@ -4437,7 +4493,7 @@ const ACT = {
       await chain;
       await api('/api/update', { action: 'install' });
     } catch (e) {
-      toast('Mise à jour impossible : ' + e.message, false, 9000);
+      toast($t('Mise à jour impossible : {0}', e.message), false, 9000);
       await readApp();
     }
   },
@@ -4460,7 +4516,7 @@ const ACT = {
     try {
       APP = await api('/api/network', { active: true });
     } catch (e) {
-      toast('Impossible d’ouvrir l’accès : ' + e.message);
+      toast($t('Impossible d’ouvrir l’accès : {0}', e.message));
     }
     dlgRender?.();
   },
@@ -4490,12 +4546,16 @@ const ACT = {
   wipe: async () => {
     if (
       await ask(
-        'Vider toute la collection ?',
-        `<p>${pl(
-          sum(items(), i => i.qty),
-          'carte',
-        )} et ${pl(S.locations.size, 'emplacement')} seront supprimés. Tes decks restent, sans leurs cartes rangées.</p>`,
-        'Tout vider',
+        $t('Vider toute la collection ?'),
+        `<p>${$t(
+          '{0} et {1} seront supprimés. Tes decks restent, sans leurs cartes rangées.',
+          pl(
+            sum(items(), i => i.qty),
+            'carte',
+          ),
+          pl(S.locations.size, 'emplacement'),
+        )}</p>`,
+        $t('Tout vider'),
         true,
       )
     ) {
@@ -4506,7 +4566,7 @@ const ACT = {
           locations: { del: [...S.locations.keys()] },
           decks: { put: [...S.decks.values()].map(d => ({ ...d, loc: null })) },
         },
-        'Collection vidée',
+        $t('Collection vidée'),
       );
     }
   },
@@ -4547,6 +4607,10 @@ document.addEventListener('change', e => {
   } else if (D.p) {
     pref[D.p] = el.value;
     savePref();
+    if (D.p === 'lang') {
+      chain.finally(() => location.reload());
+      return;
+    }
     paintPrefs();
     shown = 0;
     el.blur();
@@ -4556,7 +4620,7 @@ document.addEventListener('change', e => {
     const m = merger();
     m.change(el.closest('[data-i]').dataset.i, { [D.e]: el.value });
     el.blur();
-    apply(m.patch, 'Carte modifiée');
+    apply(m.patch, $t('Carte modifiée'));
     if (D.e === 'lang') sync();
   } else if (D.impName) {
     imp.bins[+D.impName].name = el.value.trim() || imp.bins[+D.impName].src;
@@ -4925,8 +4989,8 @@ try {
 } catch (e) {
   $('#main').innerHTML = blank(
     'alert',
-    'Ta collection ne s’ouvre pas',
-    `Elle n’est pas perdue : l’application ne répond plus (${esc(e.message)}). Relance-la, puis réessaie.`,
-    '<button class="hot" data-act="reload">Réessayer</button>',
+    $t('Ta collection ne s’ouvre pas'),
+    $t('Elle n’est pas perdue : l’application ne répond plus ({0}). Relance-la, puis réessaie.', esc(e.message)),
+    `<button class="hot" data-act="reload">${$t('Réessayer')}</button>`,
   );
 }

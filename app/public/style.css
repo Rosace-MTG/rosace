@@ -469,6 +469,11 @@ progress::-moz-progress-bar {
   background: var(--bar);
 }
 
+/* index.html is written in French: hidden until i18n.js has put it in the language of the interface */
+html:not([lang]) body {
+  visibility: hidden;
+}
+
 /* Navigation */
 #top {
   position: fixed;
@@ -2852,9 +2857,11 @@ tr.ill {
 }
 .roles b {
   order: 1;
+  white-space: nowrap;
 }
 .roles progress {
   align-self: center;
+  min-width: 0;
   width: 100%;
   height: 6px;
 }

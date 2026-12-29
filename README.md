@@ -1,6 +1,6 @@
 # Rosace
 
-Desktop app for Windows and macOS to manage a Magic: The Gathering collection exported from [ManaBox](https://manabox.app) or [Moxfield](https://moxfield.com): browse cards as images, find where each one is stored, build decks from what you own and explore statistics. The interface is in French.
+Desktop app for Windows and macOS to manage a Magic: The Gathering collection exported from [ManaBox](https://manabox.app) or [Moxfield](https://moxfield.com): browse cards as images, find where each one is stored, build decks from what you own and explore statistics. The interface is in English or French, following the system language unless one is chosen in the settings.
 
 It used to be called Collection Magic: the data folder still carries that name.
 
@@ -88,6 +88,12 @@ Requires Node 22.13 or later.
 | `scripts/` | Key generation, packaging and signing.                                         |
 
 The code is formatted with Prettier (`npx prettier --write .`).
+
+### Translations
+
+Texts are written in French in the code, inside `$t('…')`, or `pl(n, 'carte')` for a number and its noun. `app/public/lang/en.js` holds the English ones, by French text; `npm test` lists those that are missing or no longer used.
+
+To add a language: copy that file, translate its values, then list it in `app/public/i18n.js`, in `STATIC_FILES` (`app/server.mjs`) and in `electronLanguages` (`electron-builder.yml`), and add its menu to `desktop/main.cjs`.
 
 ## Repository setup (once)
 

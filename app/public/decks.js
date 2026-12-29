@@ -1,6 +1,8 @@
 /* Deck construction rules. A card is described by its rules: { n: name, t: type line, x: Oracle text,
    ci: color identity, pt, leg, ban, rst: formats where it is legal, banned, restricted }. */
 
+import { pl, $t } from './i18n.js';
+
 const front = c => (c.t || '').split(' // ')[0];
 const NUMBERS = { two: 2, three: 3, four: 4, five: 5, six: 6, seven: 7, eight: 8, nine: 9, ten: 10 };
 
@@ -45,9 +47,9 @@ export function legality(c, format) {
 export function cardProblems(c, format, formatName, identity = null) {
   if (!c || format === 'casual') return [];
   const out = [];
-  if (c.ban?.includes(format)) out.push(`Bannie en ${formatName}`);
-  else if (c.leg && !c.leg.includes(format)) out.push(`Pas légale en ${formatName}`);
-  if (identity && (c.ci || []).some(x => !identity.includes(x))) out.push('Hors identité de couleur');
+  if (c.ban?.includes(format)) out.push($t('Bannie en {0}', formatName));
+  else if (c.leg && !c.leg.includes(format)) out.push($t('Pas légale en {0}', formatName));
+  if (identity && (c.ci || []).some(x => !identity.includes(x))) out.push($t('Hors identité de couleur'));
   return out;
 }
 
@@ -62,8 +64,7 @@ export function checkDeck({ format, cards }, rules, formatName) {
     problems = new Map(),
     known = new Map(cards.map(c => [c.k, rules(c.k)])),
     add = (c, text) => problems.set(c, [...(problems.get(c) || []), text]),
-    count = l => l.reduce((n, c) => n + c.q, 0),
-    plural = n => `${n} carte${n > 1 ? 's' : ''}`;
+    count = l => l.reduce((n, c) => n + c.q, 0);
   if (format === 'casual') return { notes, problems, unknown: [] };
   const commander = format === 'commander',
     lead = cards.filter(c => c.z === 'cmd'),
@@ -74,26 +75,26 @@ export function checkDeck({ format, cards }, rules, formatName) {
   let identity = null;
   if (commander) {
     const infos = lead.map(c => known.get(c.k));
-    if (!lead.length) notes.push('Aucun commandant désigné.');
+    if (!lead.length) notes.push($t('Aucun commandant désigné.'));
     if (size !== 100)
       notes.push(
         size > 100
-          ? `${plural(size - 100)} de trop pour un deck de 100.`
-          : `Il manque ${plural(100 - size)} pour arriver à 100.`,
+          ? $t('{0} de trop pour un deck de 100.', pl(size - 100, 'carte'))
+          : $t('Il manque {0} pour arriver à 100.', pl(100 - size, 'carte')),
       );
-    if (count(lead) > 2) notes.push('Il y a plus de deux commandants.');
+    if (count(lead) > 2) notes.push($t('Il y a plus de deux commandants.'));
     // The identity is only certain once every commander is known.
     if (lead.length && infos.every(Boolean)) {
       identity = [...new Set(infos.flatMap(c => c.ci || []))];
       const paired = lead.length === 2 && canPair(...infos);
       lead.forEach((c, i) => {
-        if (!canBeCommander(infos[i]) && !(paired && isBackground(infos[i]))) add(c, 'Ne peut pas être commandant');
-        else if (lead.length === 2 && !paired) add(c, 'Ne peut pas partager la place de commandant');
+        if (!canBeCommander(infos[i]) && !(paired && isBackground(infos[i]))) add(c, $t('Ne peut pas être commandant'));
+        else if (lead.length === 2 && !paired) add(c, $t('Ne peut pas partager la place de commandant'));
       });
     }
   } else {
-    if (size < 60) notes.push(`Il manque ${plural(60 - size)} pour arriver à 60.`);
-    if (count(side) > 15) notes.push(`La réserve a ${plural(count(side) - 15)} de trop, sur 15 au maximum.`);
+    if (size < 60) notes.push($t('Il manque {0} pour arriver à 60.', pl(60 - size, 'carte')));
+    if (count(side) > 15) notes.push($t('La réserve a {0} de trop, sur 15 au maximum.', pl(count(side) - 15, 'carte')));
   }
 
   const checked = [...main, ...side],
@@ -104,7 +105,7 @@ export function checkDeck({ format, cards }, rules, formatName) {
     if (!info) continue;
     for (const p of cardProblems(info, format, formatName, identity)) add(c, p);
     const limit = copyLimit(info, format);
-    if (copies.get(c.k) > limit) add(c, limit > 1 ? `Plus de ${limit} exemplaires` : 'Plus d’un exemplaire');
+    if (copies.get(c.k) > limit) add(c, limit > 1 ? $t('Plus de {0} exemplaires', limit) : $t('Plus d’un exemplaire'));
   }
   return { notes, problems, unknown: checked.filter(c => !known.get(c.k)) };
 }
