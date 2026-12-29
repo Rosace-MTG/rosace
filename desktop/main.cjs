@@ -11,11 +11,12 @@ const ROOT = join(__dirname, '..'),
 const readText = name => (existsSync(join(__dirname, name)) ? readFileSync(join(__dirname, name), 'utf8').trim() : '');
 // Written by scripts/prepare-build.mjs when an installer is built.
 const BUILD = JSON.parse(readText('build-info.json') || '{}');
+// The folder keeps the first name of the app: renaming it would lose the collection.
 const HOME = process.env.COLLECTION_MAGIC_HOME || join(app.getPath('appData'), 'Collection Magic');
 // For development only: the installed app talks to GitHub and nothing else.
 const TEST_API = app.isPackaged ? undefined : process.env.COLLECTION_MAGIC_API;
 const CONFIRM_TIMEOUT = Number(process.env.COLLECTION_MAGIC_CONFIRM_TIMEOUT) || 45000;
-app.setName('Collection Magic');
+app.setName('Rosace');
 mkdirSync(HOME, { recursive: true });
 app.setPath('userData', HOME);
 
@@ -55,7 +56,7 @@ else {
     .then(launch)
     .catch(e => {
       console.error(e);
-      dialog.showErrorBox('Collection Magic', e.message);
+      dialog.showErrorBox('Rosace', e.message);
       app.exit(1);
     });
 }
@@ -123,8 +124,8 @@ function openWindow() {
     height: bounds.height || 860,
     minWidth: 380,
     minHeight: 500,
-    backgroundColor: '#0d3b40',
-    title: 'Collection Magic',
+    backgroundColor: '#120d1a',
+    title: 'Rosace',
     autoHideMenuBar: true,
     webPreferences: { sandbox: true, contextIsolation: true, nodeIntegration: false, spellcheck: false },
   });

@@ -80,7 +80,7 @@ jobs:
       - run: node scripts/package-update.mjs
         env:
           { UPDATE_SIGNING_KEY: '${{ secrets.UPDATE_SIGNING_KEY }}', RELEASE_TAG: '${{ needs.version.outputs.tag }}' }
-      - run: gh release create "$RELEASE_TAG" --verify-tag --generate-notes --title "Collection Magic ${RELEASE_TAG#v}" dist/*.exe dist/update.json dist/update.sig
+      - run: gh release create "$RELEASE_TAG" --verify-tag --generate-notes --title "Rosace ${RELEASE_TAG#v}" dist/*.exe dist/update.json dist/update.sig
         env: { GH_TOKEN: '${{ github.token }}', RELEASE_TAG: '${{ needs.version.outputs.tag }}' }
   # Added to the release once ready. If GitHub had no macOS runner, re-run the failed jobs to add it later.
   publish-macos:

@@ -1,9 +1,9 @@
 appId: com.collectionmagic.app
-productName: Collection Magic
+productName: Rosace
 directories: { output: dist, buildResources: assets }
 files: [app/**, desktop/**, package.json]
 icon: assets/icon.png
-artifactName: Collection-Magic-${version}-${os}.${ext}
+artifactName: Rosace-${version}-${os}.${ext}
 publish: null
 npmRebuild: false
 electronLanguages: [fr, en-US, en]

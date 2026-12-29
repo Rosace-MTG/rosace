@@ -1,4 +1,4 @@
-// Collection Magic server: Node's built-in HTTP and SQLite, no dependencies.
+// Rosace server: Node's built-in HTTP and SQLite, no dependencies.
 // Used as is by the desktop app (desktop/main.cjs) and by "npm start".
 import { createServer } from 'node:http';
 import { DatabaseSync } from 'node:sqlite';
@@ -43,6 +43,7 @@ const STATIC_FILES = {
   '/': ['index.html', 'text/html'],
   '/app.js': ['app.js', 'text/javascript'],
   '/decks.js': ['decks.js', 'text/javascript'],
+  '/glass.js': ['glass.js', 'text/javascript'],
   '/importers.js': ['importers.js', 'text/javascript'],
   '/search.js': ['search.js', 'text/javascript'],
   '/suggest.js': ['suggest.js', 'text/javascript'],
