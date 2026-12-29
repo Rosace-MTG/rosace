@@ -1,7 +1,7 @@
 {
   "name": "collection-magic",
   "productName": "Rosace",
-  "version": "3.0.0",
+  "version": "3.1.0",
   "private": true,
   "description": "Desktop app to browse, locate and build decks from a ManaBox Magic: The Gathering collection",
   "author": "Raphaël Mercié",
