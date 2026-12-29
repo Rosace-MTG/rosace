@@ -1508,3 +1508,14 @@ summary {
 .syntax code {
   white-space: nowrap;
 }
+
+.stored {
+  display: none;
+}
+fieldset:has([value='stored']:checked) .stored {
+  display: grid;
+  gap: 10px;
+}
+.stored:has(option[value='+']:checked) .fill {
+  display: none;
+}
