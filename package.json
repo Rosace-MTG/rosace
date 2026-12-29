@@ -1,7 +1,7 @@
 {
   "name": "collection-magic",
   "productName": "Collection Magic",
-  "version": "1.1.0",
+  "version": "1.2.0",
   "private": true,
   "description": "Desktop app to browse, locate and build decks from a ManaBox Magic: The Gathering collection",
   "author": "Raphaël Mercié",
