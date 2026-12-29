@@ -1,6 +1,8 @@
 /* Scryfall search syntax (https://scryfall.com/docs/syntax), evaluated on the cards already known to the app.
    To support a new keyword, add it to FIELDS. Keywords that need Scryfall's own data go in REMOTE. */
 
+import { canBeCommander } from './decks.js';
+
 const plain = s =>
   String(s ?? '')
     .normalize('NFD')
@@ -50,9 +52,7 @@ const IS = {
   legendary: frontIs(/Legendary/),
   party: frontIs(/Cleric|Rogue|Warrior|Wizard/),
   outlaw: frontIs(/Assassin|Mercenary|Pirate|Rogue|Warlock/),
-  commander: v =>
-    (/Legendary/.test(front(v)) && (/Creature/.test(front(v)) || (/Vehicle|Spacecraft/.test(front(v)) && !!v.c.pt))) ||
-    /can be your commander/i.test(v.c.x || ''),
+  commander: v => canBeCommander(v.c),
   vanilla: v => /Creature/.test(front(v)) && !v.c.x,
   bear: v => /Creature/.test(front(v)) && v.c.cmc === 2 && power(v) === 2 && toughness(v) === 2,
   hybrid: v => /\{[WUBRGC2]\/[WUBRG]/.test(v.c.mc || ''),

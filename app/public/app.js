@@ -1,5 +1,6 @@
 /* Collection Magic UI. Data lives in SQLite behind server.mjs; Scryfall provides images and card details. */
 
+import { canBeCommander, cardProblems, checkDeck } from './decks.js';
 import { findMissing, FORMATS as FILE_FORMATS, printingKey, readCollection, toManaBoxCSV } from './importers.js';
 import { compileSearch, flags } from './search.js';
 
@@ -159,7 +160,20 @@ let F = { ...F0, col: [] },
 const frontKey = n => norm(String(n).split(' // ')[0]);
 const isToken = i => / Tokens$/.test(i.setn || '') || /token|emblem|art_series/.test(cards.get(i.sid)?.lay || '');
 const keyOf = i => (isToken(i) ? 'token:' : '') + frontKey(cards.get(i.sid)?.n || i.name);
-const card = i => cards.get(i.sid) ?? {};
+const seen = new Map(); // Scryfall results shown but not saved
+const card = i => cards.get(i.sid) ?? seen.get(i.sid) ?? {};
+/* Lets a card that is not owned be displayed and searched like one that is. */
+const asItem = c => ({
+  sid: c.id,
+  name: c.n,
+  setc: c.set || '',
+  setn: c.sn || '',
+  num: c.num || '',
+  rarity: c.r,
+  foil: 'normal',
+  lang: c.tr?.fr ? 'fr' : 'en',
+  qty: 0,
+});
 const tr = i => {
   const c = card(i);
   return c.tr?.[i.lang] || null;
@@ -527,9 +541,16 @@ async function sync(prices = false) {
   };
   try {
     await resolvePrintings(show, refresh);
-    const known = c => c?.v === CARD_VERSION && !(prices && Date.now() - (c.at || 0) > 36e5);
+    // Legality changes with bans: cards used in decks are refreshed every week.
+    const inDecks = new Set([...S.decks.values()].flatMap(d => d.cards.map(c => infoK(c.k)?.id))),
+      maxAge = id => (prices ? 36e5 : inDecks.has(id) ? 7 * 864e5 : Infinity),
+      known = c => c?.v === CARD_VERSION && Date.now() - (c.at || 0) <= maxAge(c.id);
     const need = [
-      ...new Set([...items().map(i => i.sid), ...(prices ? [...cards.keys()].filter(k => k !== '_sets') : [])]),
+      ...new Set([
+        ...items().map(i => i.sid),
+        ...inDecks,
+        ...(prices ? [...cards.keys()].filter(k => k !== '_sets') : []),
+      ]),
     ].filter(s => s && !known(cards.get(s)));
     for (let k = 0; k < need.length; k += 75) {
       show(prices ? 'Mise à jour des prix' : 'Images et infos des cartes', k, need.length);
@@ -1129,6 +1150,14 @@ function cardDlg(first) {
   }, 'wide');
 }
 
+function infoDlg(i) {
+  dlgRender = null;
+  openDlg(
+    `<div class="sheet"><div class="big"><div class="face">${i.img ? `<img src="${esc(i.img)}" alt="">` : ''}</div></div><div><h2>${esc(i.tr?.fr?.n || i.n)}</h2><p>${pips(i.mc)} ${esc(i.t)}</p><p class="txt">${esc(i.x)}</p><p class="sub">Tu ne possèdes pas cette carte.${i.eur != null ? ` Environ ${E(i.eur)}.` : ''}</p></div></div>`,
+    'wide',
+  );
+}
+
 /* ---------- Manual add ---------- */
 let found = [];
 function addDlg() {
@@ -1143,10 +1172,8 @@ function addDlg() {
   $('#find-q').focus();
 }
 /* Searches all of Magic on Scryfall. The search syntax is passed on as is, so all of it works here. */
-async function searchScryfall(q, unique) {
-  const r = await sf(
-    `/cards/search?q=${encodeURIComponent(q)}&unique=${unique}&order=${unique === 'prints' ? 'released' : 'name'}`,
-  );
+async function searchScryfall(q, unique, order = 'released', more = '') {
+  const r = await sf(`/cards/search?q=${encodeURIComponent(q)}&unique=${unique}&order=${order}${more}`);
   return { list: (r?.data || []).map(compact), total: r?.total_cards || 0, warnings: r?.warnings || [] };
 }
 const resultNotes = r =>
@@ -1162,43 +1189,19 @@ const searchError = e =>
   e.details
     ? `<p>Scryfall n’a pas compris cette recherche : ${esc(e.details)}</p>`
     : '<p>Scryfall est injoignable pour le moment. Réessaie dans un instant.</p>';
-/* Deck search with the syntax: shows the results, owned or not, instead of guessing which card is meant. */
-async function deckSearchDlg(q) {
-  const id = deckId,
-    head = `<h2>Ajouter au deck</h2><p class="sub">${esc(q)}</p>`;
-  dlgRender = null;
-  openDlg(head + '<div id="d-res"><p>Recherche…</p></div>', 'wide');
-  const box = $('#d-res');
-  let html;
-  try {
-    const r = await searchScryfall(q, 'cards');
-    if (box.isConnected) found = r.list;
-    html = r.list.length
-      ? resultNotes(r) +
-        `<div class="grid small">${r.list
-          .map((c, n) => {
-            const own = sum(ownedK(frontKey(c.n)), i => i.qty);
-            return `<article class="card"><button class="face" data-act="d-add-it" data-n="${n}" data-id="${esc(id)}" aria-label="Ajouter ${esc(c.n)}"><span class="ph" data-c="${bucketC(c)}"><b>${esc(c.n)}</b></span>${c.img ? `<img src="${esc(c.img)}" alt="" loading="lazy">` : ''}</button><b class="nm">${esc(c.n)}</b><small>${own ? `${N(own)} dans la collection` : 'Pas dans la collection'}</small></article>`;
-          })
-          .join('')}</div>`
-      : '<p>Aucune carte trouvée.</p>';
-  } catch (e) {
-    html = searchError(e);
-  }
-  box.innerHTML = html;
-}
-async function findCards(q, unique = 'prints') {
+const nameQuery = q =>
+  q
+    .replace(/["\\]/g, ' ')
+    .trim()
+    .split(/\s+/)
+    .map(w => `name:"${w}"`)
+    .join(' ');
+async function findCards(q) {
   const clean = q.replace(/["\\]/g, ' ').trim(),
-    base = `&unique=${unique}&order=released&include_extras=true`;
+    base = `&unique=prints&order=released&include_extras=true`;
   const r =
-    (await sf(
-      `/cards/search?q=${encodeURIComponent(
-        clean
-          .split(/\s+/)
-          .map(w => `name:"${w}"`)
-          .join(' '),
-      )}${base}`,
-    )) ?? (await sf(`/cards/search?q=${encodeURIComponent(`lang:any "${clean}"`)}&include_multilingual=true${base}`));
+    (await sf(`/cards/search?q=${encodeURIComponent(nameQuery(q))}${base}`)) ??
+    (await sf(`/cards/search?q=${encodeURIComponent(`lang:any "${clean}"`)}&include_multilingual=true${base}`));
   return (r?.data || []).slice(0, 60).map(compact);
 }
 
@@ -1498,44 +1501,38 @@ const identity = d => {
   return [...'WUBRG'].filter(x => s.has(x));
 };
 const missCost = al => sum([...al], ([k, a]) => a.miss * (infoK(k)?.eur ?? 0));
-const some = l => l.slice(0, 8).map(nameK).join(', ') + (l.length > 8 ? ` et ${l.length - 8} de plus` : '');
-function warnings(d) {
-  const w = [],
-    p = played(d),
-    n = deckSize(d),
-    cmd = d.cards.filter(c => c.z === 'cmd');
-  if (d.format === 'commander') {
-    if (!cmd.length) w.push('Aucun commandant désigné.');
-    if (n !== 100)
-      w.push(
-        n > 100 ? `${n - 100} de trop pour un deck de 100.` : `Il manque ${pl(100 - n, 'carte')} pour arriver à 100.`,
-      );
-    if (cmd.length) {
-      const id = identity(d),
-        off = p.filter(c => (infoK(c.k)?.ci || []).some(x => !id.includes(x)));
-      if (off.length) w.push(`Hors de l’identité couleur : ${some(off)}.`);
-    }
-    const dup = p.filter(
-      c =>
-        c.q > 1 &&
-        !/Basic/.test(infoK(c.k)?.t || '') &&
-        !/any number of cards named|up to (seven|nine) cards named/i.test(infoK(c.k)?.x || '') &&
-        infoK(c.k),
-    );
-    if (dup.length) w.push(`En plusieurs exemplaires : ${some(dup)}.`);
-  } else if (d.format !== 'casual') {
-    if (n < 60) w.push(`Il manque ${pl(60 - n, 'carte')} pour arriver à 60.`);
-    const dup = p.filter(c => c.q > 4 && !/Basic/.test(infoK(c.k)?.t || ''));
-    if (dup.length) w.push(`Plus de 4 exemplaires : ${some(dup)}.`);
-  }
-  if (d.format !== 'casual') {
-    const bad = p.filter(c => {
-      const i = infoK(c.k);
-      return i?.leg && !i.leg.includes(d.format);
-    });
-    if (bad.length) w.push(`Non autorisées en ${label(FORMATS, d.format)} : ${some(bad)}.`);
-  }
-  return w;
+const missOf = al => sum([...al.values()], a => a.miss);
+/* Rules of a card, as checkDeck wants them. Some printings are never legal, so any legal one is enough. */
+const rulesK = k => {
+  const i = infoK(k);
+  if (!i?.t) return null;
+  const all = [i, byKey.get(k), ...ownedK(k).map(card)].filter(c => c?.leg);
+  return { ...i, leg: all.length ? [...new Set(all.flatMap(c => c.leg))] : undefined };
+};
+const checkOf = d => {
+  const r = checkDeck(d, rulesK, label(FORMATS, d.format));
+  return { ...r, by: new Map([...r.problems].map(([c, p]) => [cid(c), p])) };
+};
+/* The colors a deck may play, or null when nothing restricts them. */
+const deckColors = d => {
+  const cmd = d.cards.filter(c => c.z === 'cmd');
+  return d.format === 'commander' && cmd.length && cmd.every(c => infoK(c.k)?.t) ? identity(d) : null;
+};
+/* Problems of the deck, each card being a link to its place in the list. */
+function deckWarnings(d, chk) {
+  const by = new Map();
+  for (const [c, l] of chk.problems) for (const t of l) (by.get(t) ?? by.set(t, []).get(t)).push(c);
+  const links = l =>
+    l
+      .slice(0, 8)
+      .map(c => `<button class="lnk" data-act="d-find" data-c="${esc(cid(c))}">${esc(nameK(c))}</button>`)
+      .join(', ') + (l.length > 8 ? ` et ${N(l.length - 8)} de plus` : '');
+  const rows = [
+    ...chk.notes.map(esc),
+    ...[...by].map(([t, l]) => `<b class="bad">${esc(t)}</b> : ${links(l)}`),
+    ...(chk.unknown.length ? [`Légalité pas encore vérifiée : ${links(chk.unknown)}`] : []),
+  ];
+  return rows.length && d.cards.length ? `<ul class="warn">${rows.map(x => `<li>${x}</li>`).join('')}</ul>` : '';
 }
 const faceK = (c, eager) => {
   const o = ownedK(c.k)[0];
@@ -1553,6 +1550,7 @@ function pageDecks() {
           .map(d => {
             const al = [...allocate(d).values()],
               miss = sum(al, a => a.miss),
+              bad = checkOf(d).problems.size,
               pick = sum(al, a => sum(a.pick, x => x[1])),
               cov =
                 d.cards.find(c => c.z === 'cmd') || d.cards.find(c => typeOfCard(infoK(c.k)) !== 'Land') || d.cards[0];
@@ -1562,11 +1560,74 @@ function pageDecks() {
               .map(x => `<i class="dot" data-c="${x}"></i>`)
               .join(
                 '',
-              )}</span><span>${miss ? pl(miss, 'manquante') : 'Toutes possédées'}${!d.loc ? ', virtuel' : pick ? `, ${N(pick)} à sortir` : ''}</span></span></a>`;
+              )}</span><span>${miss ? pl(miss, 'manquante') : 'Toutes possédées'}${!d.loc ? ', virtuel' : pick ? `, ${N(pick)} à sortir` : ''}</span>${bad ? `<span class="bad">${pl(bad, 'carte illégale', 'cartes illégales')}</span>` : ''}</span></a>`;
           })
           .join('')}</div>`
       : `<p class="none">Aucun deck pour l’instant. Pars d’un emplacement, colle une liste Moxfield, ou commence une page blanche.</p>`
   }`;
+}
+/* Moves the owned cards of a deck to a location. Cards already there do not move. */
+function gather(d, loc, fromDecks) {
+  const m = merger();
+  let n = 0;
+  for (const a of allocate({ ...d, loc }).values())
+    for (const [i, q] of [...a.pick, ...(fromDecks ? a.busy : [])]) {
+      m.take(i.id, q);
+      m.add({ ...i, loc }, q);
+      n += q;
+    }
+  return { patch: m.patch, n };
+}
+const FROM_DECKS =
+  '<label class="opt"><input type="checkbox" name="busy"><span>Prendre aussi celles qui sont dans d’autres decks montés</span></label>';
+async function mountDeck(d) {
+  const r = await ask(
+    `Monter « ${d.name} »`,
+    `<p>Les cartes du deck sont rangées ensemble dans un emplacement.</p>
+  <label>Rangé dans<select name="loc">${locOpts('+', [NEW_LOC])}</select></label>
+  <label class="opt"><input type="checkbox" name="move" checked><span>Y déplacer les cartes du deck que tu possèdes. Décoche pour les sortir une à une avec l’onglet « À sortir ».</span></label>${FROM_DECKS}`,
+    'Monter',
+  );
+  if (!r) return;
+  const { loc, add } = deckLoc({ kind: 'stored', loc: r.loc }, d.name),
+    g = r.move ? gather(d, loc, r.busy) : { patch: {}, n: 0 };
+  apply(
+    { ...(add && { locations: { put: [add] } }), decks: { put: [{ ...d, loc }] }, ...g.patch },
+    `Deck monté${g.n ? `, ${pl(g.n, 'carte')} ${g.n > 1 ? 'déplacées' : 'déplacée'}` : ''}`,
+  );
+}
+async function unmountDeck(d) {
+  const l = S.locations.get(d.loc),
+    it = items().filter(i => i.loc === d.loc),
+    n = sum(it, i => i.qty),
+    others = locs().filter(x => x.id !== d.loc);
+  const r = await ask(
+    `Démonter « ${d.name} »`,
+    `<p>Le deck redevient virtuel : sa liste ne change pas.</p>${
+      n
+        ? `<label>Les ${pl(n, 'carte')} de « ${esc(l?.name)} »<select name="loc">${opt([['', 'Restent où elles sont'], ...others.map(o => [o.id, `Vont dans « ${o.name} »`]), ['+', 'Vont dans un nouvel emplacement…']], '')}</select></label>
+  <label class="newloc">Nom du nouvel emplacement<input name="newName" maxlength="80"></label>
+  <p class="sub">Si elles changent d’endroit, l’emplacement « ${esc(l?.name)} » est vide et disparaît.</p>`
+        : ''
+    }`,
+    'Démonter',
+  );
+  if (!r) return;
+  const P = { decks: { put: [{ ...d, loc: null }] } };
+  if (r.loc) {
+    if (r.loc === '+' && !r.newName.trim()) return toast('Il faut un nom pour le nouvel emplacement');
+    const add = r.loc === '+' ? newLoc(r.newName.trim()) : null,
+      loc = add?.id ?? r.loc,
+      m = merger();
+    for (const i of it) {
+      m.take(i.id, i.qty);
+      m.add({ ...i, loc }, i.qty);
+    }
+    P.locations = { put: add ? [add] : [], del: [d.loc] };
+    P.decks.put = [...S.decks.values()].filter(x => x.loc === d.loc).map(x => ({ ...x, loc: null }));
+    Object.assign(P, m.patch);
+  }
+  apply(P, 'Deck démonté');
 }
 const NEW_LOC = ['+', 'Nouvel emplacement au nom du deck'];
 /* Virtual or stored: the location is only asked for a stored deck. */
@@ -1694,8 +1755,10 @@ const deckText = d =>
 /* Deck views: same cards, several layouts. */
 let deckTab = 'deck',
   ticks = {},
-  B = null;
-const B0 = () => ({ q: '', col: [], type: '', loc: '', id: true, sort: 'name' });
+  B = null,
+  D0 = { q: '', bad: false }, // search within the deck
+  DF = D0;
+const B0 = () => ({ q: '', col: [], type: '', loc: '', id: true, sort: 'name', src: 'own', res: null });
 const DVIEWS = [
   ['grid', 'Images'],
   ['piles', 'Piles'],
@@ -1739,7 +1802,7 @@ const rep = (al, c) => {
   const a = al.get(c.k);
   return a?.here[0]?.[0] ?? a?.pick[0]?.[0] ?? a?.busy[0]?.[0] ?? ownedK(c.k)[0] ?? null;
 };
-const busyDeck = i => [...S.decks.values()].find(y => y.loc === i.loc)?.name;
+const busyDeck = (i, but) => [...S.decks.values()].find(y => y.loc && y.loc === i.loc && y.id !== but?.id)?.name;
 function place(d, al, c) {
   const a = al.get(c.k);
   if (c.z === 'maybe' || !a) {
@@ -1749,7 +1812,7 @@ function place(d, al, c) {
   const o = [];
   if (a.here.length && (a.pick.length || a.busy.length || a.miss)) o.push(`${a.inn} dans le deck`);
   if (a.pick.length) o.push([...new Set(a.pick.map(x => locName(x[0].loc)))].join(', '));
-  if (a.busy.length) o.push('Prise par ' + [...new Set(a.busy.map(x => busyDeck(x[0])))].join(', '));
+  if (a.busy.length) o.push(`Dans le deck ${[...new Set(a.busy.map(x => busyDeck(x[0])))].join(', ')}`);
   if (a.miss) o.push(a.miss < a.n ? pl(a.miss, 'manquante') : 'Manquante');
   return { t: o.join(', ') || 'Dans le deck', s: a.miss ? 'miss' : a.busy.length ? 'busy' : '' };
 }
@@ -1820,14 +1883,38 @@ function deckSections(d, al) {
 }
 const secHead = (t, cs) =>
   `<h3>${esc(t)} <span>${N(sum(cs, c => c.q))}</span><button class="all" data-act="pick-sec">Sélectionner</button></h3>`;
-function deckCards(d, al) {
+/* What the search of the Deck tab keeps, or null when it is not in use. */
+function deckMatch(al, chk) {
+  if (!DF.q.trim() && !DF.bad) return null;
+  const search = compile(DF.q);
+  return c => {
+    if (DF.bad && !chk.by.has(cid(c))) return false;
+    const v = searchView(rep(al, c) ?? asItem(infoK(c.k) ?? { n: c.n })),
+      words = v.words;
+    v.words = () => words() + ' ' + norm(nameK(c));
+    return search.test(v);
+  };
+}
+function deckCards(d, al, chk) {
   const V = pref.dview,
-    all = deckSections(d, al),
-    secs = isPic() && soloCmd(d) ? all.filter(x => x[0] !== 'Commandant') : all;
+    match = deckMatch(al, chk),
+    all = match
+      ? deckSections(d, al)
+          .map(([t, cs]) => [t, cs.filter(match)])
+          .filter(x => x[1].length)
+      : deckSections(d, al),
+    secs = isPic() && soloCmd(d) && !match ? all.filter(x => x[0] !== 'Commandant') : all;
+  if (!all.length)
+    return `<p class="none">Aucune carte du deck ne correspond.${DF.q.trim() ? ' <button data-act="d-tobuild">Chercher une carte à ajouter</button>' : ''}</p>`;
   units = all.flatMap(([, cs]) => cs.map(c => ({ key: cid(c), ids: [cid(c)], q: c.q })));
-  const cls = c => (sel.has(cid(c)) ? ' on' : '') + (place(d, al, c).s === 'miss' ? ' miss' : ''),
+  const cls = c =>
+      (sel.has(cid(c)) ? ' on' : '') +
+      (place(d, al, c).s === 'miss' ? ' miss' : '') +
+      (chk.by.has(cid(c)) ? ' ill' : ''),
+    why = c => (chk.by.get(cid(c)) || []).join(', '),
     data = c => `data-g="${esc(cid(c))}" data-k="${esc(c.k)}" data-z="${c.z}"`;
-  const flag = p => (p.s ? `<span class="flag ${p.s}">${esc(p.t)}</span>` : '');
+  const flag = (p, c) =>
+    why(c) ? `<span class="flag ill">${esc(why(c))}</span>` : p.s ? `<span class="flag ${p.s}">${esc(p.t)}</span>` : '';
   if (V === 'grid')
     return secs
       .map(
@@ -1835,13 +1922,13 @@ function deckCards(d, al) {
           `<section class="sec wide">${secHead(t, cs)}<div class="grid dg">${cs
             .map(c => {
               const p = place(d, al, c);
-              return `<article class="card${cls(c)}" ${data(c)}><button class="face" data-act="d-card" aria-label="${esc(nameK(c))}">${cface(al, c)}${flag(p)}</button>${ck(cid(c), nameK(c))}${c.q > 1 ? `<span class="q">×${c.q}</span>` : ''}<b class="nm">${esc(nameK(c))}</b><small>${esc(p.t)}</small></article>`;
+              return `<article class="card${cls(c)}" ${data(c)}><button class="face" data-act="d-card" aria-label="${esc(nameK(c))}">${cface(al, c)}${flag(p, c)}</button>${ck(cid(c), nameK(c))}${c.q > 1 ? `<span class="q">×${c.q}</span>` : ''}<b class="nm">${esc(nameK(c))}</b><small>${esc(p.t)}</small></article>`;
             })
             .join('')}</div></section>`,
       )
       .join('');
   if (V === 'piles')
-    return `<div class="piles">${secs.map(([t, cs]) => `<section class="sec pile">${secHead(t, cs)}${cs.map(c => `<div class="pc${cls(c)}" ${data(c)}><button class="face" data-act="d-card" aria-label="${esc(nameK(c))}">${cface(al, c)}</button>${ck(cid(c), nameK(c))}${c.q > 1 ? `<span class="q">×${c.q}</span>` : ''}</div>`).join('')}</section>`).join('')}</div>`;
+    return `<div class="piles">${secs.map(([t, cs]) => `<section class="sec pile">${secHead(t, cs)}${cs.map(c => `<div class="pc${cls(c)}" ${data(c)}${why(c) ? ` title="${esc(why(c))}"` : ''}><button class="face" data-act="d-card" aria-label="${esc(nameK(c))}${why(c) ? ', ' + esc(why(c)) : ''}">${cface(al, c)}</button>${ck(cid(c), nameK(c))}${why(c) ? '<span class="alert" aria-hidden="true">!</span>' : ''}${c.q > 1 ? `<span class="q">×${c.q}</span>` : ''}</div>`).join('')}</section>`).join('')}</div>`;
   if (V === 'table')
     return `<div class="scroll"><table><thead><tr><th></th><th class="nr">Qté</th><th>Carte</th><th>Coût</th><th>Type</th><th>Édition</th><th>Où elle est</th><th class="nr">Prix</th></tr></thead>${secs
       .map(
@@ -1851,7 +1938,7 @@ function deckCards(d, al) {
               const i = rep(al, c),
                 f = infoK(c.k),
                 p = place(d, al, c);
-              return `<tr class="${cls(c)}" ${data(c)} data-img="${esc(cimg(al, c))}"><td class="cc"><input type="checkbox" data-act="pick"${sel.has(cid(c)) ? ' checked' : ''} aria-label="Sélectionner ${esc(nameK(c))}"></td><td class="nr">${c.q}</td><td><button class="lnk" data-act="d-card">${esc(nameK(c))}</button>${nameK(c) !== c.n ? `<small>${esc(c.n)}</small>` : ''}</td><td class="nw">${pips(f?.mc)}</td><td>${esc((i && tr(i)?.t) || f?.t || '')}</td><td>${esc(i?.setn || '')}</td><td${p.s === 'miss' ? ' class="bad"' : ''}>${esc(p.t)}</td><td class="nr">${E(cprice(al, c))}</td></tr>`;
+              return `<tr class="${cls(c)}" ${data(c)} data-img="${esc(cimg(al, c))}"><td class="cc"><input type="checkbox" data-act="pick"${sel.has(cid(c)) ? ' checked' : ''} aria-label="Sélectionner ${esc(nameK(c))}"></td><td class="nr">${c.q}</td><td><button class="lnk" data-act="d-card">${esc(nameK(c))}</button>${nameK(c) !== c.n ? `<small>${esc(c.n)}</small>` : ''}${why(c) ? `<small class="bad">${esc(why(c))}</small>` : ''}</td><td class="nw">${pips(f?.mc)}</td><td>${esc((i && tr(i)?.t) || f?.t || '')}</td><td>${esc(i?.setn || '')}</td><td${p.s === 'miss' ? ' class="bad"' : ''}>${esc(p.t)}</td><td class="nr">${E(cprice(al, c))}</td></tr>`;
             })
             .join('')}</tbody>`,
       )
@@ -1862,7 +1949,7 @@ function deckCards(d, al) {
         `<section class="sec">${secHead(t, cs)}${cs
           .map(c => {
             const p = place(d, al, c);
-            return `<div class="dl${cls(c)}" ${data(c)} data-img="${esc(cimg(al, c))}"><input type="checkbox" data-act="pick"${sel.has(cid(c)) ? ' checked' : ''} aria-label="Sélectionner ${esc(nameK(c))}"><div class="stp"><button data-act="d-dec" aria-label="Retirer un ${esc(nameK(c))}">−</button><b>${c.q}</b><button data-act="d-inc" aria-label="Ajouter un ${esc(nameK(c))}">+</button></div><button class="lnk" data-act="d-card">${esc(nameK(c))}</button><span class="mc">${pips(infoK(c.k)?.mc)}</span><small${p.s === 'miss' ? ' class="bad"' : ''}>${esc(p.t)}</small><select data-dz aria-label="Zone de ${esc(nameK(c))}">${opt(ZONES, c.z)}</select></div>`;
+            return `<div class="dl${cls(c)}" ${data(c)} data-img="${esc(cimg(al, c))}"><input type="checkbox" data-act="pick"${sel.has(cid(c)) ? ' checked' : ''} aria-label="Sélectionner ${esc(nameK(c))}"><div class="stp"><button data-act="d-dec" aria-label="Retirer un ${esc(nameK(c))}">−</button><b>${c.q}</b><button data-act="d-inc" aria-label="Ajouter un ${esc(nameK(c))}">+</button></div><button class="lnk" data-act="d-card">${esc(nameK(c))}</button><span class="mc">${pips(infoK(c.k)?.mc)}</span><small${why(c) || p.s === 'miss' ? ' class="bad"' : ''}>${esc([why(c), p.t].filter(Boolean).join(' · '))}</small><select data-dz aria-label="Zone de ${esc(nameK(c))}">${opt(ZONES, c.z)}</select></div>`;
           })
           .join('')}</section>`,
     )
@@ -1877,8 +1964,9 @@ const inDeck = (d, k) =>
   );
 function buildCtl(d, g) {
   const n = inDeck(d, g.key),
-    have = g.qty;
-  return `<div class="ctl">${n ? `<div class="stp"><button data-act="b-dec" aria-label="Un de moins">−</button><b>${n}</b><button data-act="b-inc" aria-label="Un de plus">+</button></div>` : ''}<small class="${n > have ? 'bad' : ''}">${n ? `${N(have)} en stock` : `${esc(where(g))}${have > 1 ? `, ×${N(have)}` : ''}`}</small></div>`;
+    have = g.qty,
+    bad = cardProblems(rulesK(g.key) ?? card(g.rep), d.format, label(FORMATS, d.format), deckColors(d));
+  return `<div class="ctl">${n ? `<div class="stp"><button data-act="b-dec" aria-label="Un de moins">−</button><b>${n}</b><button data-act="b-inc" aria-label="Un de plus">+</button></div>` : ''}<small class="${n > have ? 'bad' : ''}">${!have ? 'Pas possédée' : n ? `${N(have)} en stock` : `${esc(where(g))}${have > 1 ? `, ×${N(have)}` : ''}`}</small>${bad.length ? `<small class="bad">${esc(bad.join(', '))}</small>` : ''}</div>`;
 }
 function buildTile(g) {
   const d = S.decks.get(deckId),
@@ -1890,10 +1978,10 @@ function buildTile(g) {
 }
 let bGroups = [];
 function buildList(d) {
+  if (B.src === 'all') return (bGroups = B.res?.list ?? []);
   const search = compile(B.q),
     first = new Set(),
-    id = identity(d),
-    lim = B.id && d.cards.some(c => c.z === 'cmd');
+    id = deckColors(d);
   let g = [
     ...groupBy(
       items().filter(i => !isToken(i) && (!B.loc || i.loc === B.loc)),
@@ -1911,7 +1999,7 @@ function buildList(d) {
       c = card(i);
     if (B.type && mainType(i) !== B.type) return false;
     if (B.col.length && !B.col.includes(bucket(i))) return false;
-    if (lim && (c.ci || []).some(y => !id.includes(y))) return false;
+    if (B.id && c.t && cardProblems(rulesK(x.key), d.format, '', id).length) return false;
     return true;
   });
   const s = {
@@ -1944,14 +2032,111 @@ const bCount = d => {
     )
     .join('')}`;
 };
+/* Same filters, sent to Scryfall. */
+function buildQuery(d) {
+  const adv = compile(B.q).advanced,
+    q = B.q.trim(),
+    id = deckColors(d),
+    col = B.col.map(k =>
+      k === 'L'
+        ? 't:land'
+        : k === 'M'
+          ? '(c:m -t:land)'
+          : k === 'C'
+            ? '(c=c -t:land)'
+            : `(c=${k.toLowerCase()} -t:land)`,
+    ),
+    rest = [
+      B.type && `t:${B.type.toLowerCase()}`,
+      col.length && `(${col.join(' or ')})`,
+      B.id && d.format !== 'casual' && `f:${d.format}`,
+      B.id && id && `id<=${id.join('').toLowerCase() || 'c'}`,
+    ]
+      .filter(Boolean)
+      .join(' ');
+  return { q, adv, rest, empty: !q && !B.type && !col.length };
+}
+/* Looks for cards to add in all of Magic, owned or not. */
+async function searchBuild() {
+  const id = deckId,
+    d = S.decks.get(id),
+    b = B,
+    { q, adv, rest, empty } = buildQuery(d),
+    key = JSON.stringify([q, rest, b.sort]);
+  if (b.src !== 'all' || b.res?.key === key) return;
+  const old = b.res?.list ?? [];
+  b.res = empty ? null : { key, list: old, loading: true, notes: '' };
+  if (!empty) {
+    const [order, more] = { name: ['name'], cmc: ['cmc'], price: ['eur', '&dir=desc'], rank: ['edhrec'] }[b.sort],
+      run = (x, m = '') => searchScryfall([x, rest].filter(Boolean).join(' '), 'cards', order, (more || '') + m);
+    let res;
+    try {
+      let r = await run(!q ? '' : adv ? (/\bor\b/i.test(q) ? `(${q})` : q) : nameQuery(q));
+      if (!r.list.length && q && !adv)
+        r = await run(`lang:any "${q.replace(/["\\]/g, ' ')}"`, '&include_multilingual=true');
+      const list = [
+        ...new Map(
+          r.list.map(c => {
+            const key = frontKey(c.n),
+              own = ownedK(key);
+            if (!cards.has(c.id)) seen.set(c.id, c);
+            return [key, { key, items: own, qty: sum(own, i => i.qty), rep: own[0] ?? asItem(c) }];
+          }),
+        ).values(),
+      ];
+      res = { key, list, notes: resultNotes(r), total: r.total };
+    } catch (e) {
+      res = { key: '', list: [], notes: searchError(e) };
+    }
+    if (b.res?.key !== key) return; // A newer search replaced this one.
+    b.res = res;
+  }
+  if (B === b && page === 'deck' && deckId === id && deckTab === 'build') {
+    shown = 0;
+    render();
+  }
+}
+/* The deck next to the cards to choose from: one line per card, sorted by cost. */
+function sideDeck(d) {
+  const al = allocate(d),
+    chk = checkOf(d),
+    land = c => typeOfCard(infoK(c.k)) === 'Land',
+    zone = z => d.cards.filter(c => c.z === z),
+    order = (a, b) => (infoK(a.k)?.cmc ?? 99) - (infoK(b.k)?.cmc ?? 99) || cmp(nameK(a), nameK(b));
+  const row = c => {
+    const i = infoK(c.k),
+      why = (chk.by.get(cid(c)) || []).join(', '),
+      p = place(d, al, c),
+      art = cimg(al, c).replace('/normal/', '/art_crop/');
+    return `<div class="sd${why ? ' ill' : ''}${p.s === 'miss' ? ' miss' : ''}" data-k="${esc(c.k)}" data-z="${c.z}" data-img="${esc(cimg(al, c))}"${why ? ` title="${esc(why)}"` : ''}>${art ? `<img src="${esc(art)}" alt="" loading="lazy">` : ''}<b class="cost">${!i?.t || land(c) ? '' : N(i.cmc)}</b><button class="lnk" data-act="d-card">${esc(nameK(c))}${why ? `<small>${esc(why)}</small>` : ''}</button><button data-act="s-dec" aria-label="Retirer un ${esc(nameK(c))}">−</button><b class="n">${c.q}</b><button data-act="s-inc" aria-label="Ajouter un ${esc(nameK(c))}">+</button></div>`;
+  };
+  const main = zone('main'),
+    spells = played(d).filter(c => infoK(c.k)?.t && !land(c));
+  const secs = [
+    ['Commandant', zone('cmd')],
+    ['Sorts', main.filter(c => !land(c))],
+    ['Terrains', main.filter(land)],
+    ['Réserve', zone('side')],
+    ['À l’essai', zone('maybe')],
+  ].filter(x => x[1].length);
+  return `${spells.length ? curve(spells.map(c => [infoK(c.k).cmc, c.q])) : ''}${
+    secs
+      .map(([t, cs]) => `<h3>${esc(t)} <span>${N(sum(cs, c => c.q))}</span></h3>${cs.sort(order).map(row).join('')}`)
+      .join('') || '<p class="sub">Les cartes que tu choisis s’affichent ici.</p>'
+  }`;
+}
+let sideOpen = null; // Open next to the cards on a wide screen, folded above them on a small one.
 function tabBuild(d) {
   const g = buildList(d),
-    cmd = d.cards.some(c => c.z === 'cmd');
+    all = B.src === 'all',
+    id = deckColors(d);
   feed = { list: g, tpl: buildTile };
-  return `<div class="bcount" id="bcount">${bCount(d)}</div>
-  <div class="filters"><input id="b-q" type="search" placeholder="Chercher dans ta collection, ex. t:elf mv<=2" value="${esc(B.q)}" aria-label="Chercher dans ta collection" autocomplete="off">${SYNTAX_BTN}
+  sideOpen ??= matchMedia('(min-width: 861px)').matches;
+  return `<div class="builder"><details class="side" id="side"${sideOpen ? ' open' : ''}><summary class="bcount" id="bcount">${bCount(d)}</summary><div id="side-b">${sideDeck(d)}</div></details><div>
+  <div class="row vbar"><div class="seg" role="group" aria-label="Où chercher"><button data-act="b-src" data-k="own" aria-pressed="${!all}">Ma collection</button><button data-act="b-src" data-k="all" aria-pressed="${all}">Toutes les cartes</button></div></div>
+  <div class="filters"><input id="b-q" type="search" placeholder="${all ? 'Chercher sur Scryfall' : 'Chercher dans ta collection'}, ex. t:elf mv<=2" value="${esc(B.q)}" aria-label="Chercher une carte à ajouter" autocomplete="off">${SYNTAX_BTN}
   <div class="chips" role="group" aria-label="Couleurs">${COLORS.map(([k, n]) => `<button data-act="b-col" data-k="${k}" aria-pressed="${B.col.includes(k)}"><i class="dot" data-c="${k}"></i>${n}</button>`).join('')}</div>
-  <select id="b-type" data-b-f="type" aria-label="Type">${opt([['', 'Tous les types'], ...TYPES.slice(1)], B.type)}</select><select id="b-loc" data-b-f="loc" aria-label="Emplacement">${locOpts(B.loc, [['', 'Tous les emplacements']])}</select>
+  <select id="b-type" data-b-f="type" aria-label="Type">${opt([['', 'Tous les types'], ...TYPES.slice(1)], B.type)}</select>${all ? '' : `<select id="b-loc" data-b-f="loc" aria-label="Emplacement">${locOpts(B.loc, [['', 'Tous les emplacements']])}</select>`}
   <select id="b-sort" data-b-f="sort" aria-label="Trier">${opt(
     [
       ['name', 'Tri : nom'],
@@ -1961,9 +2146,41 @@ function tabBuild(d) {
     ],
     B.sort,
   )}</select>
-  ${cmd ? `<button data-act="b-id" aria-pressed="${B.id}">Couleurs du commandant seulement</button>` : ''}</div>
-  ${searchNotes(compile(B.q))}<p class="sub">${pl(g.length, 'carte différente', 'cartes différentes')}. ${isPic() ? 'Touche une image pour la mettre dans le deck ou l’en retirer, son nom pour la voir en grand.' : 'Coche une carte pour la mettre dans le deck.'}</p>
-  ${g.length ? `<div class="${isPic() ? 'grid dg' : 'lines'} build picking" id="list"></div>` : '<p class="none">Aucune carte de ta collection ne correspond.</p>'}<div id="end"></div>`;
+  ${d.format === 'casual' ? '' : `<button data-act="b-id" aria-pressed="${B.id}" title="${id ? 'Autorisées dans le format et dans les couleurs du commandant' : 'Autorisées dans le format'}">Cartes légales seulement</button>`}</div>
+  ${
+    all
+      ? !B.res
+        ? '<p class="none">Tape un nom ou choisis un filtre pour chercher parmi toutes les cartes de Magic, même celles que tu n’as pas.</p>'
+        : B.res.loading
+          ? '<p class="sub" role="status">Recherche…</p>'
+          : B.res.notes || ''
+      : searchNotes(compile(B.q))
+  }${!all || g.length ? `<p class="sub">${pl(g.length, 'carte différente', 'cartes différentes')}. ${isPic() ? 'Touche une image pour la mettre dans le deck ou l’en retirer, son nom pour la voir en grand.' : 'Coche une carte pour la mettre dans le deck.'}</p>` : ''}
+  ${g.length ? `<div class="${isPic() ? 'grid dg' : 'lines'} build picking" id="list"></div>` : all && (!B.res || B.res.loading || B.res.notes) ? '' : `<p class="none">Aucune carte ${all ? '' : 'de ta collection '}ne correspond.</p>`}<div id="end"></div></div></div>`;
+}
+/* Redraws what depends on the decklist, without touching the cards to choose from. */
+function refreshBuild(k) {
+  const d = S.decks.get(deckId),
+    g = bGroups.find(x => x.key === k),
+    box = $$('[data-b]').find(x => x.dataset.b === k),
+    n = inDeck(d, k);
+  if (box && g) {
+    box.classList.toggle('on', n > 0);
+    $('input[type=checkbox]', box).checked = n > 0;
+    $('.ctl', box).outerHTML = buildCtl(d, g);
+  }
+  $('#bcount').innerHTML = bCount(d);
+  $('#side-b').innerHTML = sideDeck(d);
+  $('#dsum').innerHTML = deckLine(d);
+  $('#dwarn').innerHTML = deckWarnings(d, checkOf(d));
+  $('#dtabs').innerHTML = deckTabs(d, allocate(d));
+}
+function editSide(el, f) {
+  const { k, z } = el.closest('[data-k]').dataset,
+    d = S.decks.get(deckId);
+  // Removing a commander changes which cards are legal, hence the whole page.
+  apply({ decks: { put: [{ ...d, cards: editCard(d, k, z, f) }] } }, '', { quiet: z !== 'cmd' });
+  if (z !== 'cmd') refreshBuild(k);
 }
 function setBuild(el, f) {
   const d = S.decks.get(deckId),
@@ -1979,30 +2196,28 @@ function setBuild(el, f) {
     else cs.push({ k: g.key, n: g.rep.name, q: want, z: 'main' });
     cs = cs.filter(c => c.q > 0);
   }
-  apply({ decks: { put: [{ ...d, cards: cs }] } }, '', { quiet: true });
-  const nd = S.decks.get(deckId);
-  box.classList.toggle('on', want > 0);
-  $('input[type=checkbox]', box).checked = want > 0;
-  $('.ctl', box).outerHTML = buildCtl(nd, g);
-  $('#bcount').innerHTML = bCount(nd);
-  const h = $('#dsum');
-  if (h) h.innerHTML = deckLine(nd);
+  // A card found on Scryfall is only saved once it is used.
+  const c = seen.get(g.rep.sid);
+  if (want && c && !cards.has(c.id)) store([c]).catch(e => toast('Non enregistré : ' + e.message));
+  const lead = d.cards.some(c => c.k === g.key && c.z === 'cmd') && !want;
+  apply({ decks: { put: [{ ...d, cards: cs }] } }, '', { quiet: !lead });
+  if (!lead) refreshBuild(g.key);
 }
 
 /* Pick tab: checklist of the cards to take out of the boxes, as images or as a list. */
 function tabPick(d, al) {
-  const pick = [...al.values()].flatMap(a => a.pick),
+  const pick = [...al.values()].flatMap(a => [...a.pick, ...a.busy]),
     n = sum(pick, x => x[1]),
     T = new Set(ticks[d.id] || []);
   if (!n)
     return `<p class="none">${d.loc ? 'Rien à sortir : tout ce que tu possèdes pour ce deck est déjà avec lui.' : 'Tu n’as aucune carte disponible pour monter ce deck.'}</p>`;
   const done = sum(pick, ([i, q]) => (T.has(i.id) ? q : 0));
-  return `${d.loc ? '' : '<p class="sub">Ce deck est virtuel. Pour le monter en vrai, coche les cartes que tu sors de tes boîtes : elles seront rangées dans un nouvel emplacement à son nom.</p>'}<div class="bcount"><b id="tk">${N(done)} / ${N(n)} sorties</b><button class="hot" data-act="d-picked">${d.loc ? 'Ranger les cochées avec le deck' : 'Monter le deck avec les cochées'}</button><button data-act="d-pickall">Tout cocher</button></div>
+  return `${d.loc ? '' : '<p class="sub">Ce deck est virtuel. Coche les cartes que tu sors de tes boîtes pour les ranger dans un nouvel emplacement à son nom, ou utilise « Monter le deck » pour tout déplacer d’un coup.</p>'}<div class="bcount"><b id="tk">${N(done)} / ${N(n)} sorties</b><button class="hot" data-act="d-picked">${d.loc ? 'Ranger les cochées avec le deck' : 'Monter le deck avec les cochées'}</button><button data-act="d-pickall">Tout cocher${pick.some(([i]) => busyDeck(i, d)) ? ' sauf les autres decks' : ''}</button></div>
   ${[...groupBy(pick, x => x[0].loc)]
-    .sort((a, b) => cmp(locName(a[0]), locName(b[0])))
+    .sort((a, b) => !!busyDeck(a[1][0][0], d) - !!busyDeck(b[1][0][0], d) || cmp(locName(a[0]), locName(b[0])))
     .map(
       ([l, xs]) =>
-        `<section class="sec wide"><h3>${esc(locName(l))} <span>${N(sum(xs, x => x[1]))}</span></h3><div class="${isPic() ? 'grid dg' : 'lines'} picking">${xs
+        `<section class="sec wide"${busyDeck(xs[0][0], d) ? ' data-busy' : ''}><h3>${esc(locName(l))} <span>${N(sum(xs, x => x[1]))}</span>${busyDeck(xs[0][0], d) ? `<span class="tag">Utilisées par le deck ${esc(busyDeck(xs[0][0], d))}</span><button class="all" data-act="d-picksec">Cocher</button>` : ''}</h3><div class="${isPic() ? 'grid dg' : 'lines'} picking">${xs
           .sort((a, b) => cmp(title(a[0]), title(b[0])))
           .map(([i, q]) =>
             isPic()
@@ -2014,15 +2229,13 @@ function tabPick(d, al) {
     .join('')}`;
 }
 function tabMiss(d, al) {
-  const M = [...al].filter(([, a]) => a.miss).map(([k, a]) => [d.cards.find(x => x.k === k), a.miss]),
-    U = [...al.values()].flatMap(a => a.busy);
+  const M = [...al].filter(([, a]) => a.miss).map(([k, a]) => [d.cards.find(x => x.k === k), a.miss]);
   const row = (html, img, name, q, sub, act) =>
     isPic()
       ? `<article class="card" ${act}><button class="face" data-act="d-card" aria-label="${esc(name)}">${html}</button>${q > 1 ? `<span class="q">×${q}</span>` : ''}<b class="nm">${esc(name)}</b><small>${esc(sub)}</small></article>`
       : `<div class="ml" ${act} data-img="${esc(img)}"><button class="lnk" data-act="d-card">${q > 1 ? q + ' × ' : ''}${esc(name)}</button><small>${esc(sub)}</small></div>`;
   const cls = isPic() ? 'grid dg' : 'lines';
-  return `${M.length ? `<div class="row"><p>Environ ${E(missCost(al))} au prix Scryfall du jour, pour les cartes dont le prix est connu.</p><button data-act="d-copymiss">Copier la liste d’achat</button></div><div class="${cls}">${M.map(([c, q]) => row(faceK(c), infoK(c.k)?.img || '', nameK(c), q, infoK(c.k)?.eur != null ? E(infoK(c.k).eur) : 'Prix inconnu', `data-k="${esc(c.k)}"`)).join('')}</div>` : '<p class="none">Tu possèdes toutes les cartes de ce deck.</p>'}
-  ${U.length ? `<h3>Utilisées par un autre deck</h3><div class="${cls}">${U.map(([i, q]) => row(pic(i), image(i), title(i), q, busyDeck(i), `data-k="${esc(keyOf(i))}"`)).join('')}</div>` : ''}`;
+  return `${M.length ? `<div class="row"><p>Environ ${E(missCost(al))} au prix Scryfall du jour, pour les cartes dont le prix est connu.</p><button data-act="d-copymiss">Copier la liste d’achat</button></div><div class="${cls}">${M.map(([c, q]) => row(faceK(c), infoK(c.k)?.img || '', nameK(c), q, infoK(c.k)?.eur != null ? E(infoK(c.k).eur) : 'Prix inconnu', `data-k="${esc(c.k)}"`)).join('')}</div>` : '<p class="none">Tu possèdes toutes les cartes de ce deck.</p>'}`;
 }
 const deckLine = d =>
   `${label(FORMATS, d.format)}, ${pl(deckSize(d), 'carte')}${
@@ -2032,6 +2245,18 @@ const deckLine = d =>
           .join(', ')}`
       : ''
   }. ${d.loc ? `Rangé dans <a href="#location-${esc(d.loc)}">${esc(locName(d.loc))}</a>.` : 'Deck virtuel.'}`;
+function deckTabs(d, al) {
+  const nPick = sum([...al.values()], a => sum([...a.pick, ...a.busy], x => x[1]));
+  return [
+    ['deck', `Deck (${N(sum(d.cards, c => c.q))})`],
+    ['build', 'Construire'],
+    ['pick', `À sortir (${N(nPick)})`],
+    ['missing', `Manquantes (${N(missOf(al))})`],
+    ['stats', 'Statistiques'],
+  ]
+    .map(([k, l]) => `<button role="tab" data-act="tab" data-k="${k}" aria-selected="${deckTab === k}">${l}</button>`)
+    .join('');
+}
 function pageDeck(id) {
   const d = S.decks.get(id);
   if (!d) {
@@ -2042,11 +2267,7 @@ function pageDeck(id) {
   feed = null;
   units = [];
   const al = allocate(d),
-    A = [...al.values()],
-    miss = sum(A, a => a.miss),
-    nPick = sum(A, a => sum(a.pick, x => x[1])),
-    busy = A.flatMap(a => a.busy),
-    W = warnings(d),
+    chk = checkOf(d),
     p = played(d);
   const spells = p.filter(c => infoK(c.k)?.t && typeOfCard(infoK(c.k)) !== 'Land'),
     lands = sum(
@@ -2057,25 +2278,14 @@ function pageDeck(id) {
     avg = nS ? sum(spells, c => c.q * infoK(c.k).cmc) / nS : 0;
   const leg =
     d.format === 'commander' && !d.cards.some(c => c.z === 'cmd')
-      ? d.cards.filter(c => {
-          const i = infoK(c.k);
-          return (
-            i &&
-            ((/Legendary/.test(i.t) && /Creature/.test(i.t.split(' // ')[0])) ||
-              /can be your commander/i.test(i.x || ''))
-          );
-        })
+      ? d.cards.filter(c => infoK(c.k) && canBeCommander(infoK(c.k)))
       : [];
   if (!d.cards.length && deckTab === 'deck') deckTab = 'build';
-  const tabs = [
-    ['deck', `Deck (${N(sum(d.cards, c => c.q))})`],
-    ['build', 'Construire'],
-    ['pick', `${d.loc ? 'À sortir' : 'Monter le deck'} (${N(nPick)})`],
-    ['missing', `Manquantes (${N(miss + sum(busy, x => x[1]))})`],
-    ['stats', 'Statistiques'],
-  ];
+  if (!chk.problems.size && DF.bad) DF = { ...DF, bad: false };
   const cov = d.cards.find(c => c.z === 'cmd') || d.cards.find(c => typeOfCard(infoK(c.k)) !== 'Land'),
-    act = document.activeElement?.id === 'b-q' ? [$('#b-q').selectionStart, $('#b-q').selectionEnd] : null,
+    typing = ['b-q', 'd-q'].includes(document.activeElement?.id) ? document.activeElement : null,
+    act = typing && ['#' + typing.id, typing.selectionStart, typing.selectionEnd],
+    sideY = $('#side-b')?.scrollTop,
     keep = shown;
   const hero = deckTab === 'deck' && isPic() && cov && cov === soloCmd(d);
   const views = `<div class="row vbar"><div class="seg" role="group" aria-label="Affichage">${(deckTab === 'deck'
@@ -2114,15 +2324,16 @@ function pageDeck(id) {
                   true,
                 )}</div></section>`
               : '<p class="none">Ajoute des cartes pour voir la courbe et la répartition.</p>'
-            : `<form id="d-add" class="row"><input id="d-q" type="search" list="own" placeholder="Ajouter une carte par son nom, ou chercher : t:elf id<=g" aria-label="Ajouter une carte" autocomplete="off"><datalist id="own"></datalist><button>Ajouter</button><button type="button" data-act="syntax">Syntaxe</button></form>${leg.length ? `<p class="row">Commandant possible : ${leg.map(c => `<button data-act="set-cmd" data-k="${esc(c.k)}">${esc(nameK(c))}</button>`).join('')}</p>` : ''}${deckCards(d, al)}`;
+            : `<div class="row dfind"><input id="d-q" type="search" placeholder="Chercher dans le deck, ex. t:elf mv<=2" value="${esc(DF.q)}" aria-label="Chercher dans le deck" autocomplete="off">${SYNTAX_BTN}${chk.problems.size ? `<button data-act="d-bad" class="danger" aria-pressed="${DF.bad}">Cartes illégales (${N(chk.problems.size)})</button>` : ''}<button data-act="tab" data-k="build">Ajouter des cartes</button></div>${searchNotes(compile(DF.q))}${leg.length ? `<p class="row">Commandant possible : ${leg.map(c => `<button data-act="set-cmd" data-k="${esc(c.k)}">${esc(nameK(c))}</button>`).join('')}</p>` : ''}${deckCards(d, al, chk)}`;
   $('#main').innerHTML =
-    `<section class="dhead">${cov ? `<div class="cov card${hero && sel.has(cid(cov)) ? ' on' : ''}" ${hero ? `data-g="${esc(cid(cov))}" ` : ''}data-k="${esc(cov.k)}"><button class="face" data-act="d-card" aria-label="${esc(nameK(cov))}">${cface(al, cov)}</button>${hero ? ck(cid(cov), nameK(cov)) : ''}</div>` : ''}<div class="head"><a class="back" href="#decks">Decks</a><h1>${esc(d.name)}</h1><p id="dsum">${deckLine(d)}</p>
-  <div class="row"><button data-act="d-edit">Réglages du deck</button><button data-act="d-paste">Coller une liste</button><button data-act="d-copy">Copier la liste</button><button class="danger" data-act="d-del">Supprimer</button></div></div></section>${W.length && d.cards.length ? `<ul class="warn">${W.map(x => `<li>${esc(x)}</li>`).join('')}</ul>` : ''}
-  <div class="tabs" role="tablist">${tabs.map(([k, l]) => `<button role="tab" data-act="tab" data-k="${k}" aria-selected="${deckTab === k}">${l}</button>`).join('')}</div>${deckTab === 'stats' ? '' : views}<div id="tab" style="--w:${+pref.dsize || 180}px">${body}</div>`;
+    `<section class="dhead">${cov ? `<div class="cov card${hero && sel.has(cid(cov)) ? ' on' : ''}${hero && chk.by.has(cid(cov)) ? ' ill' : ''}" ${hero ? `data-g="${esc(cid(cov))}" ` : ''}data-k="${esc(cov.k)}"><button class="face" data-act="d-card" aria-label="${esc(nameK(cov))}">${cface(al, cov)}${hero && chk.by.has(cid(cov)) ? `<span class="flag ill">${esc(chk.by.get(cid(cov)).join(', '))}</span>` : ''}</button>${hero ? ck(cid(cov), nameK(cov)) : ''}</div>` : ''}<div class="head"><a class="back" href="#decks">Decks</a><h1>${esc(d.name)}</h1><p id="dsum">${deckLine(d)}</p>
+  <div class="row"><button data-act="${d.loc ? 'd-unmount' : 'd-mount'}">${d.loc ? 'Démonter le deck' : 'Monter le deck'}</button><button data-act="d-edit">Réglages du deck</button><button data-act="d-paste">Coller une liste</button><button data-act="d-copy">Copier la liste</button><button class="danger" data-act="d-del">Supprimer</button></div></div></section><div id="dwarn">${deckWarnings(d, chk)}</div>
+  <div class="tabs" role="tablist" id="dtabs">${deckTabs(d, al)}</div>${deckTab === 'stats' ? '' : views}<div id="tab" style="--w:${+pref.dsize || 180}px">${body}</div>`;
   if (feed) startFeed(Math.max(keep, STEP));
-  if (act) {
-    $('#b-q').focus();
-    $('#b-q').setSelectionRange(...act);
+  if (sideY) $('#side-b')?.scrollTo(0, sideY);
+  if (act && $(act[0])) {
+    $(act[0]).focus();
+    $(act[0]).setSelectionRange(act[1], act[2]);
   }
 }
 /* Physical copies of the cards selected in a deck: those stored with it, then those in boxes. */
@@ -2135,15 +2346,18 @@ const deckPairs = () => {
     ks = new Set(deckChosen().map(c => c.k));
   return [...ks].flatMap(k => {
     const a = al.get(k);
-    return a ? [...a.here, ...a.pick] : [];
+    return a ? [...a.here, ...a.pick, ...a.busy] : [];
   });
 };
 async function deckMove() {
   const p = deckPairs(),
     n = sum(p, x => x[1]);
-  if (!n) return toast('Aucun exemplaire à déplacer : ces cartes manquent ou sont dans un autre deck');
+  if (!n) return toast('Aucun exemplaire à déplacer : tu ne possèdes pas ces cartes');
   const from = [...groupBy(p, x => x[0].loc)]
-    .map(([l, xs]) => `${N(sum(xs, x => x[1]))} dans ${esc(locName(l))}`)
+    .map(
+      ([l, xs]) =>
+        `${N(sum(xs, x => x[1]))} dans ${esc(locName(l))}${busyDeck(xs[0][0], S.decks.get(deckId)) ? ` (deck ${esc(busyDeck(xs[0][0], S.decks.get(deckId)))})` : ''}`,
+    )
     .join(', ');
   const r = await askLoc(
     `Déplacer ${pl(n, 'carte')}`,
@@ -2449,6 +2663,7 @@ function go() {
   if (page === 'deck' && was !== page + deckId) {
     deckTab = 'deck';
     B = null;
+    DF = D0;
   }
   render();
   scrollTo(0, 0);
@@ -2522,22 +2737,6 @@ const ACT = {
   syntax: () => {
     dlgRender = null;
     openDlg(`<h2>Recherche avancée</h2>${syntaxTable()}`, 'wide');
-  },
-  'd-add-it': async el => {
-    const c = found[+el.dataset.n],
-      o = S.decks.get(el.dataset.id);
-    if (!c || !o) return;
-    try {
-      await store([cards.get(c.id) ? { ...c, tr: { ...cards.get(c.id).tr, ...c.tr } } : c]);
-    } catch (e) {
-      return toast('Non enregistré : ' + e.message);
-    }
-    const now = S.decks.get(o.id),
-      k = frontKey(c.n),
-      cs = now.cards.map(x => ({ ...x })),
-      x = cs.find(x => x.k === k && x.z === 'main');
-    x ? x.q++ : cs.push({ k, n: c.n, q: 1, z: 'main' });
-    apply({ decks: { put: [{ ...now, cards: cs }] } }, `${c.n} ajoutée au deck`);
   },
   card: (el, e) => {
     if (selMode || sel.size) return pickUnit(el, e);
@@ -2666,13 +2865,24 @@ const ACT = {
     sync();
   },
   'new-loc': async () => {
+    const decks = [...S.decks.values()].sort((a, b) => cmp(a.name, b.name));
     const r = await ask(
       'Nouvel emplacement',
-      '<label>Nom<input name="name" required maxlength="80" placeholder="Boîte rouge"></label><label>Note<input name="note" maxlength="200"></label>',
+      `<label>Nom<input name="name" maxlength="80" placeholder="Boîte rouge"></label><label>Note<input name="note" maxlength="200"></label>
+  ${decks.length ? `<label>Y rassembler les cartes d’un deck<select name="deck">${opt([['', 'Non, créer un emplacement vide'], ...decks.map(d => [d.id, d.name])], '')}</select></label><div class="fordeck"><p class="sub">Les cartes du deck que tu possèdes sont déplacées ici, et le deck est noté comme monté dans cet emplacement. Sans nom, l’emplacement prend celui du deck.</p>${FROM_DECKS}</div>` : ''}`,
       'Créer',
     );
-    if (r?.name.trim())
-      apply({ locations: { put: [{ ...newLoc(r.name.trim()), note: r.note.trim() || null }] } }, 'Emplacement créé');
+    if (!r) return;
+    const d = S.decks.get(r.deck),
+      name = r.name.trim() || d?.name;
+    if (!name) return toast('Il faut un nom pour le nouvel emplacement');
+    const l = { ...newLoc(name), note: r.note.trim() || null };
+    if (!d) return apply({ locations: { put: [l] } }, 'Emplacement créé');
+    const g = gather(d, l.id, r.busy);
+    apply(
+      { locations: { put: [l] }, decks: { put: [{ ...d, loc: l.id }] }, ...g.patch },
+      `Emplacement créé, ${pl(g.n, 'carte')} ${g.n > 1 ? 'rassemblées' : 'rassemblée'}`,
+    );
   },
   'edit-loc': el => editLoc(el.dataset.id),
   'deck-from': el => newDeck(el.dataset.id),
@@ -2703,17 +2913,30 @@ const ACT = {
   'b-tog': el => setBuild(el, n => (n ? 0 : 1)),
   'b-inc': el => setBuild(el, n => n + 1),
   'b-dec': el => setBuild(el, n => n - 1),
-  'b-see': el => cardDlg(bGroups.find(g => g.key === el.closest('[data-b]').dataset.b).rep),
+  'b-see': el => {
+    const { rep } = bGroups.find(g => g.key === el.closest('[data-b]').dataset.b);
+    rep.id ? cardDlg(rep) : infoDlg(card(rep));
+  },
+  'b-src': el => {
+    B.src = el.dataset.k;
+    shown = 0;
+    render();
+    searchBuild();
+  },
+  's-inc': el => editSide(el, c => c.q++),
+  's-dec': el => editSide(el, c => c.q--),
   'b-col': el => {
     const k = el.dataset.k;
     B.col = B.col.includes(k) ? B.col.filter(x => x !== k) : [...B.col, k];
     shown = 0;
     render();
+    searchBuild();
   },
   'b-id': () => {
     B.id = !B.id;
     shown = 0;
     render();
+    searchBuild();
   },
   start: el => {
     const i = S.items.get(el.dataset.id),
@@ -2757,13 +2980,32 @@ const ACT = {
       o = ownedK(k)[0],
       i = infoK(k);
     if (o) return cardDlg(o);
-    if (i) {
-      dlgRender = null;
-      openDlg(
-        `<div class="sheet"><div class="big"><div class="face">${i.img ? `<img src="${esc(i.img)}" alt="">` : ''}</div></div><div><h2>${esc(i.tr?.fr?.n || i.n)}</h2><p>${pips(i.mc)} ${esc(i.t)}</p><p class="txt">${esc(i.x)}</p><p class="sub">Tu ne possèdes pas cette carte.${i.eur != null ? ` Environ ${E(i.eur)}.` : ''}</p></div></div>`,
-        'wide',
-      );
-    }
+    if (i) infoDlg(i);
+  },
+  'd-mount': () => mountDeck(S.decks.get(deckId)),
+  'd-unmount': () => unmountDeck(S.decks.get(deckId)),
+  'd-bad': () => {
+    DF = { ...DF, bad: !DF.bad };
+    render();
+  },
+  'd-tobuild': () => {
+    B.q = DF.q;
+    deckTab = 'build';
+    shown = 0;
+    render();
+    searchBuild();
+  },
+  /* Shows a card within the deck. */
+  'd-find': el => {
+    deckTab = 'deck';
+    DF = D0;
+    render();
+    const x = $$('#main [data-g]').find(x => x.dataset.g === el.dataset.c);
+    if (!x) return;
+    x.scrollIntoView({ block: 'center', inline: 'center' });
+    x.classList.add('found');
+    $('button.face, button.lnk', x)?.focus({ preventScroll: true });
+    setTimeout(() => x.classList.remove('found'), 2500);
   },
   'd-edit': async () => {
     const d = S.decks.get(deckId),
@@ -2817,8 +3059,16 @@ const ACT = {
     );
   },
   'd-pickall': () => {
-    $$('[data-pick]').forEach(c => {
+    $$('.sec:not([data-busy]) [data-pick]').forEach(c => {
       c.checked = true;
+    });
+    ticked();
+  },
+  'd-picksec': el => {
+    const l = $$('[data-pick]', el.closest('.sec')),
+      on = !l.every(c => c.checked);
+    l.forEach(c => {
+      c.checked = on;
     });
     ticked();
   },
@@ -2958,6 +3208,7 @@ document.addEventListener('change', e => {
     shown = 0;
     el.blur();
     render();
+    searchBuild();
   } else if (D.p) {
     pref[D.p] = el.value;
     savePref();
@@ -3013,26 +3264,24 @@ document.addEventListener('input', e => {
   }
   if (e.target.id === 'b-q') {
     clearTimeout(qt);
-    qt = setTimeout(() => {
-      B.q = $('#b-q')?.value ?? '';
-      shown = 0;
-      render();
-    }, 160);
+    qt = setTimeout(
+      () => {
+        if (!$('#b-q')) return;
+        B.q = $('#b-q').value;
+        if (B.src === 'all') return searchBuild();
+        shown = 0;
+        render();
+      },
+      B.src === 'all' ? 500 : 160,
+    );
   }
   if (e.target.id === 'd-q') {
-    const v = norm(e.target.value);
-    $('#own').innerHTML =
-      v.length < 2
-        ? ''
-        : [
-            ...groupBy(
-              items().filter(i => !isToken(i) && norm(title(i) + ' ' + i.name).includes(v)),
-              keyOf,
-            ).values(),
-          ]
-            .slice(0, 12)
-            .map(g => `<option value="${esc(title(g[0]))}">${N(sum(g, i => i.qty))} dans la collection</option>`)
-            .join('');
+    clearTimeout(qt);
+    qt = setTimeout(() => {
+      if (!$('#d-q')) return;
+      DF = { ...DF, q: $('#d-q').value };
+      render();
+    }, 160);
   }
 });
 document.addEventListener('submit', async e => {
@@ -3052,27 +3301,6 @@ document.addEventListener('submit', async e => {
     } catch (e) {
       box.innerHTML = searchError(e);
     }
-  }
-  if (e.target.id === 'd-add') {
-    e.preventDefault();
-    const q = $('#d-q').value.trim();
-    if (!q) return;
-    if (compile(q).advanced) return deckSearchDlg(q);
-    const o = S.decks.get(deckId),
-      d = { ...o, cards: o.cards.map(c => ({ ...c })) };
-    let lost = await mergeList(d, '1 ' + q.replace(/^\d+\s*x?\s+/, ''));
-    if (lost.length) {
-      try {
-        const r = await findCards(q, 'cards');
-        if (r.length) {
-          await store([r[0]]);
-          lost = await mergeList(d, '1 ' + r[0].n);
-        }
-      } catch {}
-    }
-    if (lost.length) return toast(`« ${q} » est introuvable`);
-    apply({ decks: { put: [d] } }, 'Carte ajoutée');
-    $('#d-q')?.focus();
   }
 });
 /* 3D tilt: the card leans towards the pointer, and the light (hence the foil) follows it. */
@@ -3157,6 +3385,13 @@ document.addEventListener('keydown', e => {
     $('#q').focus();
   }
 });
+document.addEventListener(
+  'toggle',
+  e => {
+    if (e.target.id === 'side') sideOpen = e.target.open;
+  },
+  true,
+);
 let dragN = 0;
 addEventListener('dragenter', e => {
   if (e.dataTransfer?.types.includes('Files')) {
@@ -3186,7 +3421,7 @@ try {
   go();
   await readApp(true);
   if (APP.desktop) setTimeout(readApp, 12000);
-  if (S.items.size) sync();
+  if (S.items.size || S.decks.size) sync();
 } catch (e) {
   $('#main').innerHTML =
     `<p class="none">Impossible de lire la collection : ${esc(e.message)}. Le serveur tourne-t-il toujours ?</p>`;

@@ -26,12 +26,16 @@ The format is detected from the column names. To add one, describe it in `app/pu
 
 Card searches accept the [Scryfall syntax](https://scryfall.com/docs/syntax), such as `t:elf mv<=2 -is:foil`, alongside plain words in French or English.
 
-| Where                                        | Searched by                                                                |
-| -------------------------------------------- | -------------------------------------------------------------------------- |
-| Cards page, card picker of a deck            | The app, on your collection. Keywords are listed in `app/public/search.js` |
-| Adding a card to the collection or to a deck | Scryfall, on every card. The whole syntax works                            |
+| Where                                                                     | Searched by                                                           |
+| ------------------------------------------------------------------------- | --------------------------------------------------------------------- |
+| Cards page, Deck tab, "Ma collection" when building a deck                | The app, on your cards. Keywords are listed in `app/public/search.js` |
+| Adding a card to the collection, "Toutes les cartes" when building a deck | Scryfall, on every card. The whole syntax works                       |
 
 In your collection, `is:foil` and `lang:` describe the copy you own. Keywords that rely on data only Scryfall has, such as `otag:` or `cube:`, are ignored with a message.
+
+## Decks
+
+A deck is virtual, a plain list, until it is built: its cards are then stored together in a location. Construction rules (legality, color identity, copies, commanders) are in `app/public/decks.js`.
 
 ## Data
 
