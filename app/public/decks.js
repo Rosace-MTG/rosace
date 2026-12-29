@@ -33,6 +33,14 @@ function copyLimit(c, format) {
   return format === 'commander' || c.rst?.includes(format) ? 1 : 4;
 }
 
+/* What a format says of a card: 'legal', 'limited' (allowed with a restriction), 'banned' or 'no'. null: unknown. */
+export function legality(c, format) {
+  if (!c?.leg) return null;
+  if (c.ban?.includes(format)) return 'banned';
+  if (c.rst?.includes(format)) return 'limited';
+  return c.leg.includes(format) ? 'legal' : 'no';
+}
+
 /* Problems of a card on its own. identity: colors allowed by the commander, null when there is none. */
 export function cardProblems(c, format, formatName, identity = null) {
   if (!c || format === 'casual') return [];

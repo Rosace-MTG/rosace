@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { canBeCommander, canPair, cardProblems, checkDeck } from '../app/public/decks.js';
+import { canBeCommander, canPair, cardProblems, checkDeck, legality } from '../app/public/decks.js';
 
 const ALL = ['commander', 'modern', 'vintage'];
 const make = (n, t, ci = '', x = '', o = {}) => ({ n, t, ci: [...ci], x, leg: ALL, ban: [], rst: [], ...o });
@@ -76,4 +76,11 @@ test('checks a card before it is added', () => {
   assert.deepEqual(cardProblems(CARDS.Elves, 'commander', 'Commander', ['U']), ['Hors identité de couleur']);
   assert.deepEqual(cardProblems(CARDS.Elves, 'commander', 'Commander'), []);
   assert.deepEqual(cardProblems(null, 'commander', 'Commander', []), []);
+});
+test('tells what a format says of a card', () => {
+  const says = f => legality(CARDS.Lotus, f);
+  assert.deepEqual(['vintage', 'commander', 'modern'].map(says), ['limited', 'banned', 'no']);
+  assert.equal(legality(CARDS.Shock, 'modern'), 'legal');
+  assert.equal(legality({ n: 'Unknown' }, 'modern'), null);
+  assert.equal(legality(null, 'modern'), null);
 });
