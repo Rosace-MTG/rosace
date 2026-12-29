@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { findThemes, firstView, landFits, nameQueries, score } from '../app/public/suggest.js';
+import { findThemes, firstView, nameQueries, score, suggestible } from '../app/public/suggest.js';
 
 const creature = (type, x = '') => ({ n: 'x', t: `Creature — ${type}`, x }),
   many = (n, c) => Array.from({ length: n }, () => c),
@@ -36,12 +36,27 @@ test('splits searches by name to fit in a request', () => {
   assert.deepEqual(nameQueries('otag:ramp', ['Fire // Ice']), ['otag:ramp (!"Fire")']);
   assert.deepEqual(nameQueries('otag:ramp', []), []);
 });
+const legal = { t: 'Creature', x: '', ci: [], leg: ['commander', 'modern'] };
+test('only proposes cards that the deck may play', () => {
+  const ok = (c, format = 'commander', identity = ['U', 'R']) => suggestible({ ...legal, ...c }, format, identity);
+  assert.equal(ok({}), true);
+  assert.equal(ok({ ci: ['U'] }), true);
+  assert.equal(ok({ ci: ['U', 'G'] }), false);
+  assert.equal(ok({ leg: ['modern'], ban: ['commander'] }), false);
+  assert.equal(ok({ leg: undefined }), false);
+  assert.equal(ok({ ci: undefined }), false);
+  assert.equal(ok({ ci: ['G'] }, 'commander', []), false); // Colorless commander
+  assert.equal(ok({}, 'commander', null), false); // Colors not known yet
+  assert.equal(ok({ ci: ['G'] }, 'modern', null), true);
+  assert.equal(ok({ ci: ['G'], leg: [] }, 'casual', null), true);
+  assert.equal(ok({ t: 'Basic Land — Island' }), false);
+});
 test('leaves out lands that fetch other colors', () => {
-  const delta = { t: 'Land', x: 'Search your library for an Island or Swamp card.' };
-  assert.equal(landFits(delta, ['U', 'B']), true);
-  assert.equal(landFits(delta, ['U', 'R']), false);
-  assert.equal(landFits(delta, null), true);
-  assert.equal(landFits({ t: 'Creature', x: 'Swampwalk. Swamp' }, ['R']), true);
+  const delta = { ...legal, t: 'Land', x: 'Search your library for an Island or Swamp card.' };
+  assert.equal(suggestible(delta, 'commander', ['U', 'B']), true);
+  assert.equal(suggestible(delta, 'commander', ['U', 'R']), false);
+  assert.equal(suggestible(delta, 'modern', null), true);
+  assert.equal(suggestible({ ...legal, x: 'Swampwalk. Swamp' }, 'commander', ['R']), true);
 });
 test('ranks what is played with the commander first', () => {
   const rare = score({}, { rate: 0.05, syn: 0.02 }),
