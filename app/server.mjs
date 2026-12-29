@@ -40,6 +40,7 @@ const CSP =
 const STATIC_FILES = {
   '/': ['index.html', 'text/html'],
   '/app.js': ['app.js', 'text/javascript'],
+  '/importers.js': ['importers.js', 'text/javascript'],
   '/style.css': ['style.css', 'text/css'],
 };
 const safeEqual = (a, b) => {

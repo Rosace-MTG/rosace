@@ -1486,3 +1486,17 @@ td.bad {
     transition: none !important;
   }
 }
+
+.bins input[data-imp-name] {
+  margin-top: 6px;
+}
+.added {
+  max-height: 220px;
+  overflow: auto;
+  margin: 10px 0;
+  padding-left: 22px;
+}
+summary {
+  cursor: pointer;
+  padding: 8px 0;
+}

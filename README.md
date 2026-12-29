@@ -1,6 +1,6 @@
 # Collection Magic
 
-Desktop app for Windows and macOS to manage a Magic: The Gathering collection exported from [ManaBox](https://manabox.app): browse cards as images, find where each one is stored, build decks from what you own and explore statistics. The interface is in French.
+Desktop app for Windows and macOS to manage a Magic: The Gathering collection exported from [ManaBox](https://manabox.app) or [Moxfield](https://moxfield.com): browse cards as images, find where each one is stored, build decks from what you own and explore statistics. The interface is in French.
 
 ## Install
 
@@ -13,12 +13,21 @@ The app is not signed with a paid certificate, so the system asks for confirmati
 
 Later updates are installed from within the app.
 
+## Import formats
+
+| Source   | Locations         | Notes                                                                           |
+| -------- | ----------------- | ------------------------------------------------------------------------------- |
+| ManaBox  | Yes, from binders |                                                                                 |
+| Moxfield | No                | Cards are identified by set code and collector number, then matched on Scryfall |
+
+The format is detected from the column names. To add one, describe it in `app/public/importers.js`.
+
 ## Data
 
-| System | Folder |
-| --- | --- |
-| Windows | `%APPDATA%\Collection Magic\data` |
-| macOS | `~/Library/Application Support/Collection Magic/data` |
+| System  | Folder                                                |
+| ------- | ----------------------------------------------------- |
+| Windows | `%APPDATA%\Collection Magic\data`                     |
+| macOS   | `~/Library/Application Support/Collection Magic/data` |
 
 `collection.db` is a SQLite database. `backups/` holds one copy per day of changes, for the last 14. Uninstalling the app does not delete this folder.
 
@@ -32,11 +41,11 @@ Requires Node 22.13 or later.
     npm run start:lan    # same, also reachable from the local network
     npm test
 
-| Folder | Purpose |
-| --- | --- |
-| `app/` | The application: HTTP + SQLite server and UI. This is what an update replaces. |
-| `desktop/` | The Electron shell: window, version selection, updates. |
-| `scripts/` | Key generation, packaging and signing. |
+| Folder     | Purpose                                                                        |
+| ---------- | ------------------------------------------------------------------------------ |
+| `app/`     | The application: HTTP + SQLite server and UI. This is what an update replaces. |
+| `desktop/` | The Electron shell: window, version selection, updates.                        |
+| `scripts/` | Key generation, packaging and signing.                                         |
 
 The code is formatted with Prettier (`npx prettier --write .`).
 

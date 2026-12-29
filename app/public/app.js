@@ -1,5 +1,7 @@
 /* Collection Magic UI. Data lives in SQLite behind server.mjs; Scryfall provides images and card details. */
 
+import { findMissing, FORMATS as FILE_FORMATS, printingKey, readCollection, toManaBoxCSV } from './importers.js';
+
 /* ---------- Helpers ---------- */
 const $ = (s, r = document) => r.querySelector(s),
   $$ = (s, r = document) => [...r.querySelectorAll(s)];
@@ -188,9 +190,7 @@ const locs = () => [...S.locations.values()].sort((a, b) => (a.ord ?? 0) - (b.or
 const locOpts = (v, extra = []) => opt([...extra, ...locs().map(l => [l.id, l.name])], v);
 const items = () => [...S.items.values()];
 const same = i =>
-  [i.sid || i.name + i.setc + i.num, i.foil, i.cond, i.lang, +!!i.misprint, +!!i.altered, +!!i.signed, +!!i.proxy].join(
-    '|',
-  );
+  [printingKey(i), i.foil, i.cond, i.lang, +!!i.misprint, +!!i.altered, +!!i.signed, +!!i.proxy].join('|');
 
 /* ---------- Writes: every action is a batch of rows, which makes it undoable ---------- */
 let chain = Promise.resolve();
@@ -435,6 +435,58 @@ async function store(list) {
   await api('/api/cards', list);
 }
 
+/* Some files identify a card by set code and collector number only: finds the matching Scryfall printing. */
+const unresolved = new Set();
+function linkItems(byPrinting) {
+  const put = items()
+    .filter(i => !i.sid && byPrinting.has(printingKey(i)))
+    .map(i => {
+      const c = byPrinting.get(printingKey(i));
+      return { ...i, sid: c.id, name: c.n, setn: c.sn, rarity: c.r };
+    });
+  if (put.length) apply({ items: { put } }, '', { keep: true, quiet: true });
+}
+const knownPrintings = () =>
+  new Map([...cards.values()].filter(c => c.set && !c.nf).map(c => [printingKey({ setc: c.set, num: c.num }), c]));
+async function resolvePrintings(show, refresh) {
+  if (items().some(i => !i.sid)) linkItems(knownPrintings());
+  const pending = [
+    ...new Map(
+      items()
+        .filter(i => !i.sid && i.setc && !unresolved.has(printingKey(i)))
+        .map(i => [printingKey(i), i]),
+    ).values(),
+  ];
+  for (let k = 0; k < pending.length; k += 75) {
+    show('Identification des nouvelles cartes', k, pending.length);
+    const batch = pending.slice(k, k + 75),
+      found = new Map(),
+      lookup = async (list, identify, match) => {
+        if (!list.length) return;
+        const got = ((await sf('/cards/collection', { identifiers: list.map(identify) }))?.data || []).map(compact);
+        await store(got.map(c => ({ ...c, tr: { ...cards.get(c.id)?.tr, ...c.tr } })));
+        for (const i of list) {
+          const c = got.find(c => match(c, i));
+          if (c) found.set(printingKey(i), cards.get(c.id));
+        }
+      };
+    await lookup(
+      batch.filter(i => i.num),
+      i => ({ set: i.setc.toLowerCase(), collector_number: i.num }),
+      (c, i) => printingKey({ setc: c.set, num: c.num }) === printingKey(i),
+    );
+    // Collector numbers sometimes differ between sites: fall back to the name within the same set.
+    await lookup(
+      batch.filter(i => !found.has(printingKey(i))),
+      i => ({ set: i.setc.toLowerCase(), name: i.name.split(' // ')[0] }),
+      (c, i) => c.set === i.setc.toLowerCase() && frontKey(c.n) === frontKey(i.name),
+    );
+    for (const i of batch) if (!found.has(printingKey(i))) unresolved.add(printingKey(i));
+    linkItems(found);
+    refresh();
+  }
+}
+
 let syncing = false;
 async function sync(prices = false) {
   if (syncing) return;
@@ -453,6 +505,7 @@ async function sync(prices = false) {
     }
   };
   try {
+    await resolvePrintings(show, refresh);
     const known = c => c && !(prices && Date.now() - (c.at || 0) > 36e5);
     const need = [
       ...new Set([...items().map(i => i.sid), ...(prices ? [...cards.keys()].filter(k => k !== '_sets') : [])]),
@@ -538,119 +591,8 @@ async function sync(prices = false) {
   }
 }
 
-/* ---------- ManaBox CSV ---------- */
-function parseCSV(t) {
-  const rows = [];
-  let r = [],
-    f = '',
-    q = false;
-  t = t.replace(/^\ufeff/, '');
-  const sep =
-    (t.split(/\r?\n/, 1)[0].match(/;/g) || []).length > (t.split(/\r?\n/, 1)[0].match(/,/g) || []).length ? ';' : ',';
-  for (let i = 0; i < t.length; i++) {
-    const c = t[i];
-    if (q) {
-      if (c === '"') {
-        if (t[i + 1] === '"') {
-          f += '"';
-          i++;
-        } else q = false;
-      } else f += c;
-    } else if (c === '"') q = true;
-    else if (c === sep) {
-      r.push(f);
-      f = '';
-    } else if (c === '\n') {
-      r.push(f.replace(/\r$/, ''));
-      rows.push(r);
-      r = [];
-      f = '';
-    } else f += c;
-  }
-  if (f || r.length) {
-    r.push(f.replace(/\r$/, ''));
-    rows.push(r);
-  }
-  return rows.filter(x => x.length > 1 || x[0]);
-}
-const COL = {
-  'Binder Name': 'bin',
-  'Binder Type': 'btype',
-  Name: 'name',
-  'Set code': 'setc',
-  'Set name': 'setn',
-  'Collector number': 'num',
-  Foil: 'foil',
-  Rarity: 'rarity',
-  Quantity: 'qty',
-  'ManaBox ID': 'mbid',
-  'Scryfall ID': 'sid',
-  'Purchase price': 'price',
-  Misprint: 'misprint',
-  Altered: 'altered',
-  Signed: 'signed',
-  Condition: 'cond',
-  Language: 'lang',
-  Proxy: 'proxy',
-  'Purchase price currency': 'cur',
-  Added: 'added',
-};
-function readManaBox(text) {
-  const [head, ...rows] = parseCSV(text),
-    low = Object.fromEntries(Object.entries(COL).map(([k, v]) => [k.toLowerCase(), v])),
-    h = (head || []).map(x => low[x.trim().toLowerCase()]);
-  if (!h.includes('name') || !h.includes('qty'))
-    throw new Error('ce n’est pas un export ManaBox : colonnes « Name » et « Quantity » introuvables');
-  let bad = 0;
-  const out = [];
-  for (const r of rows) {
-    const o = {};
-    h.forEach((k, i) => {
-      if (k) o[k] = (r[i] ?? '').trim();
-    });
-    const qty = parseInt(o.qty, 10);
-    if (!o.name || !(qty > 0)) {
-      bad++;
-      continue;
-    }
-    for (const k of ['misprint', 'altered', 'signed', 'proxy']) o[k] = o[k] === 'true' ? 1 : 0;
-    out.push({
-      ...o,
-      qty,
-      price: o.price ? parseFloat(o.price.replace(',', '.')) : null,
-      foil: o.foil || 'normal',
-      lang: o.lang || 'en',
-      cond: o.cond || 'near_mint',
-      bin: o.bin || '',
-    });
-  }
-  return { rows: out, bad };
-}
-function toCSV(list) {
-  const q = v => {
-      v = String(v ?? '');
-      return /[",\n]/.test(v) ? '"' + v.replace(/"/g, '""') + '"' : v;
-    },
-    b = v => (v ? 'true' : 'false');
-  return [
-    Object.keys(COL).join(','),
-    ...list.map(i =>
-      Object.values(COL)
-        .map(k =>
-          q(
-            k === 'bin'
-              ? locName(i.loc)
-              : k === 'btype'
-                ? 'binder'
-                : ['misprint', 'altered', 'signed', 'proxy'].includes(k)
-                  ? b(i[k])
-                  : i[k],
-          ),
-        )
-        .join(','),
-    ),
-  ].join('\n');
-}
+/* ---------- Files ---------- */
+const toCSV = list => toManaBoxCSV(list, i => locName(i.loc));
 function download(name, text, type) {
   const a = document.createElement('a');
   a.href = URL.createObjectURL(new Blob([text], { type }));
@@ -730,7 +672,7 @@ const RULE = `<fieldset><legend>Combien d’exemplaires</legend>
 function byRule(list, r) {
   if (r.rule === 'all') return list.map(i => [i, i.qty]);
   const out = [];
-  for (const g of groupBy(list, r.rule === 'n' ? i => i.sid + i.foil : keyOf).values()) {
+  for (const g of groupBy(list, r.rule === 'n' ? i => printingKey(i) + '|' + i.foil : keyOf).values()) {
     let left = r.rule === 'n' ? Math.max(0, +r.n) : Math.max(0, sum(g, i => i.qty) - Math.max(0, +r.k));
     for (const i of g) {
       const n = Math.min(i.qty, left);
@@ -781,16 +723,14 @@ const SORTS = {
 };
 function computeGroups() {
   const list = filtered();
-  let g = [...groupBy(list, pref.group === 'name' ? keyOf : i => (i.sid || i.name) + '|' + i.foil)].map(
-    ([key, it]) => ({
-      key,
-      items: it,
-      qty: sum(it, i => i.qty),
-      rep: it[0],
-      val: sum(it, i => i.qty * price(i)),
-      hit: Math.min(...it.map(i => i._hit)),
-    }),
-  );
+  let g = [...groupBy(list, pref.group === 'name' ? keyOf : i => printingKey(i) + '|' + i.foil)].map(([key, it]) => ({
+    key,
+    items: it,
+    qty: sum(it, i => i.qty),
+    rep: it[0],
+    val: sum(it, i => i.qty * price(i)),
+    hit: Math.min(...it.map(i => i._hit)),
+  }));
   if (F.dup) g = g.filter(x => (F.dup === '1' ? x.qty === 1 : F.dup === '2' ? x.qty >= 2 : x.qty > 4));
   const s = SORTS[F.sort][1],
     byName = SORTS.name[1];
@@ -931,8 +871,8 @@ function pageCards(soft) {
 function empty() {
   $('#main').innerHTML =
     `<section class="empty"><div class="fan" aria-hidden="true"><i></i><i></i><i></i></div><div><h1>Ta collection est vide pour l’instant</h1>
-  <p>Exporte ta collection depuis ManaBox au format CSV, puis importe le fichier. Chaque classeur devient un emplacement, et les images arrivent ensuite toutes seules.</p>
-  <div class="row"><button class="hot" data-act="import">Importer un CSV ManaBox</button><button data-act="add-card">Ajouter une carte à la main</button><button data-act="restore">Restaurer une sauvegarde</button></div></div></section>`;
+  <p>Exporte ta collection au format CSV depuis ManaBox ou Moxfield, puis importe le fichier. Avec ManaBox, chaque classeur devient un emplacement. Les images arrivent ensuite toutes seules.</p>
+  <div class="row"><button class="hot" data-act="import">Importer un CSV</button><button data-act="add-card">Ajouter une carte à la main</button><button data-act="restore">Restaurer une sauvegarde</button></div></div></section>`;
 }
 
 /* ---------- Bulk actions ---------- */
@@ -1149,92 +1089,111 @@ async function findCards(q, unique = 'prints') {
 
 /* ---------- Import ---------- */
 let imp = null;
+const UNSORTED = 'À ranger';
 async function readFiles(files) {
   const rows = [],
-    names = [];
-  let bad = 0;
+    names = [],
+    printings = knownPrintings(),
+    owned = new Map(items().map(i => [printingKey(i), i]));
+  let skipped = 0,
+    located = true;
   for (const f of files) {
-    try {
-      const r = readManaBox(await f.text());
-      r.rows.forEach(x => {
-        x.bin ||= f.name.replace(/\.csv$/i, '');
-      });
-      rows.push(...r.rows);
-      bad += r.bad;
-      names.push(f.name);
-    } catch (e) {
-      toast(`${f.name} : ${e.message}`, false, 9000);
+    const r = readCollection(await f.text());
+    if (!r) {
+      toast(
+        `${f.name} : format non reconnu. Formats acceptés : ${FILE_FORMATS.map(x => x.label).join(', ')}.`,
+        false,
+        9000,
+      );
+      continue;
     }
+    for (const x of r.rows) {
+      x.bin ||= r.format.located ? f.name.replace(/\.csv$/i, '') : UNSORTED;
+      if (!x.sid) {
+        const i = owned.get(printingKey(x)),
+          c = printings.get(printingKey(x));
+        x.sid = i?.sid || c?.id || '';
+        x.setn = i?.setn || c?.sn || SETS.d?.[x.setc.toLowerCase()]?.[2] || x.setc;
+        x.rarity = i?.rarity || c?.r || '';
+      }
+    }
+    rows.push(...r.rows);
+    skipped += r.skipped;
+    located &&= r.format.located;
+    names.push(`${f.name} (${r.format.label})`);
   }
   if (!rows.length) return;
   const bins = [...groupBy(rows, r => r.bin)].map(([src, rs]) => ({
     src,
+    name: src,
     rows: rs,
     on: true,
-    to: locs().find(l => l.src === src || (!l.src && l.name === src) || l.name === src)?.id ?? '+',
+    to: locs().find(l => l.src === src || l.name === src)?.id ?? '+',
   }));
-  imp = { names, bad, bins, mode: bins.some(b => b.to !== '+' && items().some(i => i.loc === b.to)) ? 'sync' : 'add' };
+  const refreshes = bins.some(b => b.to !== '+' && items().some(i => i.loc === b.to));
+  imp = { names, skipped, located, bins, mode: !located ? 'missing' : refreshes ? 'sync' : 'add' };
   liveDlg(importHtml, 'wide');
 }
 function importPlan() {
-  const add = [],
+  const created = [],
+    added = [],
     bins = imp.bins.filter(b => b.on),
-    m = merger(),
-    dest = new Map();
+    m = merger();
   let plus = 0,
-    minus = 0;
-  for (const b of bins) {
-    let id = b.to;
-    if (id === '+') {
-      id = dest.get(b.src);
-      if (!id) {
-        const l = newLoc(b.src, b.src);
-        l.ord += add.length;
-        add.push(l);
-        dest.set(b.src, (id = l.id));
+    minus = 0,
+    absent = 0;
+  /* Locations are only created when a card goes there. */
+  const destination = b => {
+    if (b.to !== '+') return b.to;
+    let l = created.find(l => l.src === b.src);
+    if (!l) {
+      l = newLoc(b.name, b.src);
+      l.ord += created.length;
+      created.push(l);
+    }
+    return l.id;
+  };
+  if (imp.mode === 'add' || imp.mode === 'missing') {
+    let rows = bins.flatMap(b => b.rows.map(r => ({ ...r, dest: b })));
+    if (imp.mode === 'missing') ({ missing: rows, absent } = findMissing(rows, items()));
+    for (const { dest, ...r } of rows) {
+      m.add(rowItem(r, destination(dest)), r.qty);
+      plus += r.qty;
+      added.push(r);
+    }
+    return { patch: { locations: { put: created }, ...m.patch }, plus, minus, added, absent };
+  }
+  const want = new Map();
+  for (const b of bins)
+    for (const r of b.rows) {
+      const n = rowItem(r, destination(b)),
+        k = n.loc + '|' + same(n),
+        o = want.get(k);
+      o ? (o.qty += r.qty) : want.set(k, n);
+    }
+  const touched = new Set(bins.map(destination)),
+    put = [],
+    del = [];
+  for (const i of S.items.values())
+    if (imp.mode === 'all' || touched.has(i.loc)) {
+      const k = i.loc + '|' + same(i),
+        w = want.get(k);
+      if (w) {
+        want.delete(k);
+        plus += Math.max(0, w.qty - i.qty);
+        minus += Math.max(0, i.qty - w.qty);
+        if (w.qty !== i.qty || w.price !== i.price) put.push({ ...i, qty: w.qty, price: w.price });
+      } else {
+        del.push(i.id);
+        minus += i.qty;
       }
     }
-    b.id = id;
+  for (const w of want.values()) {
+    put.push(w);
+    plus += w.qty;
+    added.push(w);
   }
-  if (imp.mode === 'add')
-    for (const b of bins)
-      for (const r of b.rows) {
-        m.add(rowItem(r, b.id), r.qty);
-        plus += r.qty;
-      }
-  else {
-    const want = new Map();
-    for (const b of bins)
-      for (const r of b.rows) {
-        const n = rowItem(r, b.id),
-          k = b.id + '|' + same(n),
-          o = want.get(k);
-        o ? (o.qty += r.qty) : want.set(k, n);
-      }
-    const touched = new Set(bins.map(b => b.id)),
-      put = [],
-      del = [];
-    for (const i of S.items.values())
-      if (imp.mode === 'all' || touched.has(i.loc)) {
-        const k = i.loc + '|' + same(i),
-          w = want.get(k);
-        if (w) {
-          want.delete(k);
-          plus += Math.max(0, w.qty - i.qty);
-          minus += Math.max(0, i.qty - w.qty);
-          if (w.qty !== i.qty || w.price !== i.price) put.push({ ...i, qty: w.qty, price: w.price });
-        } else {
-          del.push(i.id);
-          minus += i.qty;
-        }
-      }
-    for (const w of want.values()) {
-      put.push(w);
-      plus += w.qty;
-    }
-    return { patch: { locations: { put: add }, items: { put, del } }, plus, minus };
-  }
-  return { patch: { locations: { put: add }, ...m.patch }, plus, minus };
+  return { patch: { locations: { put: created }, items: { put, del } }, plus, minus, added, absent };
 }
 const rowItem = ({ bin, btype, ...r }, loc) => ({
   id: uid(),
@@ -1245,25 +1204,56 @@ const rowItem = ({ bin, btype, ...r }, loc) => ({
   ...r,
   loc,
 });
+const MAX_LISTED = 400;
 function importHtml() {
   const p = importPlan(),
-    now = sum(items(), i => i.qty);
+    now = sum(items(), i => i.qty),
+    total = sum(imp.bins, b => sum(b.rows, r => r.qty));
   const modes = [
-    ['add', 'Ajouter', 'les cartes du fichier s’additionnent à celles déjà là. Pour un nouveau lot scanné.'],
     [
-      'sync',
-      'Mettre à jour les emplacements du fichier',
-      'leur contenu devient exactement celui du fichier, les autres ne bougent pas. Pour réimporter un export plus récent.',
+      'missing',
+      'Compléter',
+      'seules les cartes que tu n’as pas encore sont ajoutées. Celles déjà rangées ne bougent pas.',
     ],
-    ['all', 'Tout remplacer', 'la collection entière devient ce fichier. Tes decks sont gardés.'],
+    ['add', 'Ajouter', 'les cartes du fichier s’additionnent à celles déjà là. Pour un nouveau lot scanné.'],
+    ...(imp.located
+      ? [
+          [
+            'sync',
+            'Mettre à jour les emplacements du fichier',
+            'leur contenu devient exactement celui du fichier, les autres ne bougent pas. Pour réimporter un export plus récent.',
+          ],
+        ]
+      : []),
+    [
+      'all',
+      'Tout remplacer',
+      `la collection entière devient ce fichier. Tes decks sont gardés${imp.located ? '' : ', mais tes rangements actuels sont perdus'}.`,
+    ],
   ];
-  return `<h2>Importer ${pl(
-    sum(imp.bins, b => sum(b.rows, r => r.qty)),
-    'carte',
-  )}</h2><p class="sub">${esc(imp.names.join(', '))}${imp.bad ? ` · ${pl(imp.bad, 'ligne illisible ignorée', 'lignes illisibles ignorées')}` : ''}</p>
-  <fieldset><legend>Que faire de ces cartes</legend>${now ? modes.map(([k, a, b]) => `<label class="opt"><input type="radio" name="mode" value="${k}" data-act="imp-mode"${imp.mode === k ? ' checked' : ''}><span><b>${a}</b> : ${b}</span></label>`).join('') : '<p>Chaque classeur du fichier devient un emplacement.</p>'}</fieldset>
-  <div class="scroll"><table class="bins"><thead><tr><th></th><th>Dans le fichier</th><th class="nr">Cartes</th><th>Ranger dans</th></tr></thead><tbody>${imp.bins.map((b, n) => `<tr><td class="cc"><input type="checkbox" data-act="imp-on" data-n="${n}"${b.on ? ' checked' : ''} aria-label="Importer ${esc(b.src)}"></td><td>${esc(b.src)}</td><td class="nr">${N(sum(b.rows, r => r.qty))}</td><td><select data-imp="${n}" aria-label="Destination de ${esc(b.src)}">${locOpts(b.to, [['+', 'Nouvel emplacement']])}</select></td></tr>`).join('')}</tbody></table></div>
+  const note = imp.located
+    ? now
+      ? ''
+      : '<p>Chaque classeur du fichier devient un emplacement.</p>'
+    : '<p>Ce format n’indique pas où les cartes sont rangées. Elles arrivent au même endroit, puis tu les déplaces où tu veux.</p>';
+  const row = (
+    b,
+    n,
+  ) => `<tr><td class="cc"><input type="checkbox" data-act="imp-on" data-n="${n}"${b.on ? ' checked' : ''} aria-label="Importer ${esc(b.src)}"></td>
+    <td>${imp.located ? esc(b.src) : 'Toutes les cartes'}</td><td class="nr">${N(sum(b.rows, r => r.qty))}</td>
+    <td><select data-imp="${n}" aria-label="Destination de ${esc(b.src)}">${locOpts(b.to, [['+', 'Nouvel emplacement…']])}</select>${b.to === '+' ? `<input data-imp-name="${n}" value="${esc(b.name)}" maxlength="80" aria-label="Nom du nouvel emplacement">` : ''}</td></tr>`;
+  const list = p.added
+    .slice(0, MAX_LISTED)
+    .map(
+      r =>
+        `<li>${r.qty} × ${esc(r.name)} <small>${esc(r.setn || r.setc)} ${esc(r.num)}${r.foil !== 'normal' ? ', ' + label(FOILS, r.foil).toLowerCase() : ''}</small></li>`,
+    );
+  return `<h2>Importer ${pl(total, 'carte')}</h2><p class="sub">${esc(imp.names.join(', '))}${imp.skipped ? ` · ${pl(imp.skipped, 'ligne illisible ignorée', 'lignes illisibles ignorées')}` : ''}</p>
+  <fieldset><legend>Que faire de ces cartes</legend>${now ? modes.map(([k, a, b]) => `<label class="opt"><input type="radio" name="mode" value="${k}" data-act="imp-mode"${imp.mode === k ? ' checked' : ''}><span><b>${a}</b> : ${b}</span></label>`).join('') : ''}${note}</fieldset>
+  <div class="scroll"><table class="bins"><thead><tr><th></th><th>Dans le fichier</th><th class="nr">Cartes</th><th>${imp.mode === 'missing' ? 'Ranger les nouvelles dans' : 'Ranger dans'}</th></tr></thead><tbody>${imp.bins.map(row).join('')}</tbody></table></div>
   <p class="sumup"><b>${N(now)} → ${N(now + p.plus - p.minus)} cartes</b> (${N(p.plus)} en plus, ${N(p.minus)} en moins)</p>
+  ${p.absent ? `<p class="sub">${pl(p.absent, 'carte')} de ta collection ${p.absent > 1 ? 'ne sont pas' : 'n’est pas'} dans ce fichier. ${p.absent > 1 ? 'Elles sont gardées' : 'Elle est gardée'}.</p>` : ''}
+  ${now && list.length ? `<details><summary>Voir les cartes ajoutées</summary><ul class="added">${list.join('')}${p.added.length > MAX_LISTED ? `<li>et ${N(p.added.length - MAX_LISTED)} autres lignes</li>` : ''}</ul></details>` : ''}
   <div class="row end"><button data-act="close">Annuler</button><button class="hot" data-act="imp-go"${p.plus + p.minus ? '' : ' disabled'}>Importer</button></div>`;
 }
 
@@ -2147,7 +2137,7 @@ function pageStats() {
     )
     .map(x => ({ ...x, n: spells.filter(s => s.k !== x.k && s.c.ci.every(y => x.c.ci.includes(y))).length }))
     .sort((a, b) => b.n - a.n || cmp(title(a.i), title(b.i)));
-  const top = [...groupBy(all, i => i.sid + i.foil).values()]
+  const top = [...groupBy(all, i => printingKey(i) + '|' + i.foil).values()]
       .map(g => g[0])
       .sort((a, b) => price(b) - price(a))
       .slice(0, 12),
@@ -2832,6 +2822,8 @@ document.addEventListener('change', e => {
     el.blur();
     apply(m.patch, 'Carte modifiée');
     if (D.e === 'lang') sync();
+  } else if (D.impName) {
+    imp.bins[+D.impName].name = el.value.trim() || imp.bins[+D.impName].src;
   } else if (D.imp) {
     imp.bins[+D.imp].to = el.value;
     el.blur();
