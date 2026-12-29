@@ -1,7 +1,7 @@
 /* Rosace UI. Data lives in SQLite behind server.mjs; Scryfall provides images and card details. */
 
 import { canBeCommander, canPair, cardProblems, legality, checkDeck } from './decks.js';
-import { band, colorShares, rose, strip } from './glass.js';
+import { band, colorShares, hue, rose, strip } from './glass.js';
 import { findMissing, FORMATS as FILE_FORMATS, printingKey, readCollection, toManaBoxCSV } from './importers.js';
 import { compileSearch, flags } from './search.js';
 import {
@@ -892,11 +892,12 @@ const picked = g => g.items.every(i => sel.has(i.id));
 const fx = i => `<span class="fx${i?.foil === 'etched' ? ' foil etched' : i?.foil === 'foil' ? ' foil' : ''}"></span>`;
 const pic = (i, eager) =>
   `<span class="ph" data-c="${bucket(i)}"><b>${esc(title(i))}</b><i>${esc(i.setn)}</i></span>${image(i) ? `<img src="${esc(image(i))}" alt="" loading="${eager ? 'eager' : 'lazy'}" decoding="async">` : ''}${fx(i)}`;
-/* On a suggestion: hovering it shows the card large enough to be read. */
-const zoom = i => (image(i) ? ` data-zoom="${esc(image(i))}"` : '');
+/* Hovering the card shows it large enough to be read: soon on a suggestion, later where cards are only browsed. */
+const zoom = (i, late) => (image(i) ? ` data-zoom="${esc(image(i))}"${late ? ' data-late' : ''}` : '');
+const hueOf = i => hue(card(i).ci);
 function tile(g) {
   const i = g.rep;
-  return `<article class="card${picked(g) ? ' on' : ''}" data-g="${esc(g.key)}"><button class="face" data-act="card" aria-label="${esc(title(i))}">${pic(i)}</button>
+  return `<article class="card${picked(g) ? ' on' : ''}" data-g="${esc(g.key)}"><button class="face" data-act="card"${zoom(i, true)} aria-label="${esc(title(i))}">${pic(i)}</button>${hueOf(i)}
   <label class="ck"><input type="checkbox" data-act="pick"${picked(g) ? ' checked' : ''} aria-label="Sélectionner ${esc(title(i))}"></label>
   ${g.qty > 1 ? `<span class="q">×${N(g.qty)}</span>` : ''}<b class="nm">${esc(title(i))}</b><small class="eur">${E(price(i))}${i.foil !== 'normal' ? ` · <span class="shiny">${label(FOILS, i.foil).toLowerCase()}</span>` : ''}</small><small class="at" title="${esc(F.loc ? i.setn : where(g))}">${esc(F.loc ? i.setn : where(g))}</small></article>`;
 }
@@ -1589,7 +1590,7 @@ function nearHtml() {
       inDeck(n) ? 'Dans le deck' : owned(n) ? 'Tu l’as' : info(n)?.eur != null ? E(info(n).eur) : 'Pas possédée';
   const card1 = l => {
     const i = ownedK(frontKey(l.n))[0] ?? asItem(info(l.n));
-    return `<button class="nc" data-act="near" data-k="${esc(frontKey(l.n))}"${zoom(i)}><span class="face">${pic(i)}</span><b>${esc(title(i))}</b><small>${state(l.n)}, dans ${N(Math.round(l.rate * 100))} % de ses decks</small></button>`;
+    return `<button class="nc" data-act="near" data-k="${esc(frontKey(l.n))}"${zoom(i)}><span class="face">${pic(i)}</span>${hueOf(i)}<b>${esc(title(i))}</b><small>${state(l.n)}, dans ${N(Math.round(l.rate * 100))} % de ses decks</small></button>`;
   };
   const piece = n =>
     self(n)
@@ -2130,12 +2131,10 @@ function pageDecks() {
           .sort((a, b) => cmp(a.name, b.name))
           .map(d => {
             const al = allocate(d),
-              need = sum([...al.values()], a => a.n),
-              have = need - missOf(al),
               cov = coverOf(d),
               art = cov && artK(cov),
               [tone, icon, text] = deckState(d, al, checkOf(d));
-            return `<a class="deck" href="#deck-${esc(d.id)}"><span class="art" data-c="${cov ? bucketC(infoK(cov.k)) : ''}">${art ? `<img src="${esc(art)}" alt="" loading="lazy">` : ''}<span class="ids">${dots(identity(d))}</span></span>${strip(colorShares(mixOf(d)))}<span class="body"><b>${esc(d.name)}</b><small>${label(FORMATS, d.format)} · ${pl(deckSize(d), 'carte')} · ${d.loc ? esc(locName(d.loc)) : 'virtuel'}</small>${need ? `<span class="have"><progress max="${need}" value="${have}" aria-label="Cartes possédées"></progress><small>${N(have)} / ${N(need)} possédées</small></span>` : ''}<span class="state ${tone}">${ico(icon)}${text}</span></span></a>`;
+            return `<a class="deck" href="#deck-${esc(d.id)}"><span class="art" data-c="${cov ? bucketC(infoK(cov.k)) : ''}">${art ? `<img src="${esc(art)}" alt="" loading="lazy">` : ''}<span class="ids">${dots(identity(d))}</span></span>${strip(colorShares(mixOf(d)))}<span class="body"><b>${esc(d.name)}</b><small>${label(FORMATS, d.format)} · ${pl(deckSize(d), 'carte')} · ${d.loc ? esc(locName(d.loc)) : 'virtuel'}</small><span class="state ${tone}">${ico(icon)}${text}</span></span></a>`;
           })
           .join('')}</div>`
       : blank(
@@ -2519,7 +2518,7 @@ function deckCards(d, al, chk) {
           `<section class="sec wide">${secHead(t, cs)}<div class="grid dg">${cs
             .map(c => {
               const p = place(d, al, c);
-              return `<article class="card${cls(c)}" ${data(c)}><button class="face" data-act="d-card" aria-label="${esc(nameK(c))}">${cface(al, c)}${flag(p, c)}</button>${ck(cid(c), nameK(c))}${c.q > 1 ? `<span class="q">×${c.q}</span>` : ''}<b class="nm">${esc(nameK(c))}</b>${priceTag(al, c)}<small>${esc(p.t)}</small></article>`;
+              return `<article class="card${cls(c)}" ${data(c)}><button class="face" data-act="d-card" aria-label="${esc(nameK(c))}">${cface(al, c)}${flag(p, c)}</button>${hue(infoK(c.k)?.ci)}${ck(cid(c), nameK(c))}${c.q > 1 ? `<span class="q">×${c.q}</span>` : ''}<b class="nm">${esc(nameK(c))}</b>${priceTag(al, c)}<small>${esc(p.t)}</small></article>`;
             })
             .join('')}</div></section>`,
       )
@@ -2571,7 +2570,7 @@ function buildTile(g) {
     i = g.rep;
   if (!isPic())
     return `<div class="bl card${n ? ' on' : ''}" data-b="${esc(g.key)}" data-img="${esc(image(i))}"${g.why ? zoom(i) : ''}><button class="lnk" data-act="b-see">${esc(title(i))}</button><span class="mc">${pips(card(i).mc)}</span>${buildCtl(d, g)}</div>`;
-  return `<article class="card${n ? ' on' : ''}" data-b="${esc(g.key)}"><button class="face" data-act="b-see"${g.why ? zoom(i) : ''} aria-label="Détails de ${esc(title(i))}">${pic(i)}</button><button class="lnk nm" data-act="b-see">${esc(title(i))}</button>${buildCtl(d, g)}</article>`;
+  return `<article class="card${n ? ' on' : ''}" data-b="${esc(g.key)}"><button class="face" data-act="b-see"${zoom(i, !g.why)} aria-label="Détails de ${esc(title(i))}">${pic(i)}</button>${hueOf(i)}<button class="lnk nm" data-act="b-see">${esc(title(i))}</button>${buildCtl(d, g)}</article>`;
 }
 let bGroups = [];
 function buildList(d) {
@@ -3289,7 +3288,7 @@ function tabPick(d, al, display) {
           .sort((a, b) => cmp(title(a[0]), title(b[0])))
           .map(([i, q]) =>
             isPic()
-              ? `<label class="card tick" data-q="${q}"><span class="face">${pic(i)}</span><span class="ck"><input type="checkbox" data-pick="${esc(i.id)}|${q}"${T.has(i.id) ? ' checked' : ''}></span>${q > 1 ? `<span class="q">×${q}</span>` : ''}<b class="nm">${esc(title(i))}</b><small>${esc(i.setn)} ${esc(i.num)}</small></label>`
+              ? `<label class="card tick" data-q="${q}"><span class="face">${pic(i)}</span>${hueOf(i)}<span class="ck"><input type="checkbox" data-pick="${esc(i.id)}|${q}"${T.has(i.id) ? ' checked' : ''}></span>${q > 1 ? `<span class="q">×${q}</span>` : ''}<b class="nm">${esc(title(i))}</b><small>${esc(i.setn)} ${esc(i.num)}</small></label>`
               : `<label class="pk" data-img="${esc(image(i))}"><input type="checkbox" data-pick="${esc(i.id)}|${q}"${T.has(i.id) ? ' checked' : ''}><span>${q > 1 ? q + ' × ' : ''}${esc(title(i))}</span><small>${esc(i.setn)} ${esc(i.num)}</small></label>`,
           )
           .join('')}</div></section>`,
@@ -3593,7 +3592,7 @@ function pageStats() {
     `<section class="lead"><div><h1>${half ? `La moitié de la valeur tient dans ${pl(half, 'carte')} sur ${N(total)}` : pl(total, 'carte')}</h1>
   <div class="figs">${fig(E(val), 'valeur actuelle')}${fig(E(scan), 'valeur aux prix du scan')}${fig(N(names.size), 'noms différents')}${fig(N(sets.length), 'éditions, hors jetons')}${fig(N(extra), 'copies au-delà de 4, hors terrains de base')}</div></div>
   ${rose(sharesOf(all), (k, v) => `${label(COLORS, k)} : ${N(Math.round(v * 100))} %`)}</section>
-  <section class="top"><h2>Tes cartes les plus chères</h2><div class="strip">${top.map(i => `<article class="card" data-i="${esc(i.id)}"><button class="face" data-act="card-i" aria-label="${esc(title(i))}">${pic(i)}</button><b class="nm">${E(price(i))}</b><small>${esc(locName(i.loc))}</small></article>`).join('')}</div></section>
+  <section class="top"><h2>Tes cartes les plus chères</h2><div class="strip">${top.map(i => `<article class="card" data-i="${esc(i.id)}"><button class="face" data-act="card-i" aria-label="${esc(title(i))}">${pic(i)}</button>${hueOf(i)}<b class="nm">${E(price(i))}</b><small>${esc(locName(i.loc))}</small></article>`).join('')}</div></section>
   ${wait}<div class="panels">
   ${
     known.length
@@ -4770,7 +4769,8 @@ peek.popover = 'manual';
 document.body.append(peek);
 let peekOn = null, // The card shown, or about to be
   peekTimer = 0,
-  peekWatch = 0;
+  peekWatch = 0,
+  mouse = [-1, -1]; // Last position of the pointer
 const peekOpen = () => peek.matches(':popover-open');
 function hidePeek() {
   clearTimeout(peekTimer);
@@ -4778,18 +4778,26 @@ function hidePeek() {
   peekOn = null;
   if (peekOpen()) peek.hidePopover();
 }
+/* The list can be redrawn, or go away, without the pointer moving: finds the same card under it again. */
+function stillOn() {
+  const x = document.elementFromPoint(...mouse)?.closest('[data-zoom],[data-img]'),
+    { zoom, img } = peekOn?.dataset ?? {};
+  peekOn = x && x.dataset.zoom === zoom && x.dataset.img === img ? x : null;
+  if (!peekOn) hidePeek();
+  return peekOn;
+}
 function showPeek(src, big) {
   if (peek.getAttribute('src') !== src) peek.src = src;
   peek.classList.toggle('big', big);
   if (peekOpen()) return;
   peek.showPopover();
-  // The card can go away without the pointer moving: list redrawn, window left…
   clearInterval(peekWatch);
-  peekWatch = setInterval(() => (peekOn?.isConnected && peekOn.matches(':hover') ? 0 : hidePeek()), 150);
+  peekWatch = setInterval(stillOn, 150);
 }
 /* Grows out of the card, and shrinks back into it. */
-function zoomOn(el) {
-  if (!el.isConnected) return hidePeek();
+function zoomOn() {
+  const el = stillOn();
+  if (!el) return;
   const box = el.getBoundingClientRect();
   showPeek(el.dataset.zoom, true);
   const w = peek.offsetWidth,
@@ -4803,26 +4811,22 @@ function zoomOn(el) {
   peek.style.transformOrigin = `${(box.left + box.right) / 2 - x}px ${(box.top + box.bottom) / 2 - y}px`;
 }
 if (matchMedia('(hover:hover)').matches) {
-  let last = [-1, -1], // Last position of the pointer
-    rest = last; // Where it was when the wait started
   document.addEventListener('mousemove', e => {
-    const at = [e.clientX, e.clientY],
-      far = (a, b) => Math.hypot(a[0] - b[0], a[1] - b[1]);
     // The browser also sends this event when the page moves under a still pointer.
-    if (!far(at, last)) return;
-    last = at;
+    if (e.clientX === mouse[0] && e.clientY === mouse[1]) return;
+    mouse = [e.clientX, e.clientY];
     const x = !e.buttons && !document.body.matches('.dragging') && e.target.closest?.('[data-zoom],[data-img]');
     if (!x || !(x.dataset.zoom || x.dataset.img)) return hidePeek();
-    if (x !== peekOn) hidePeek();
     if (x.dataset.zoom) {
-      if (x === peekOn && (peekOpen() || far(at, rest) < 5)) return;
-      // Opens once the pointer rests: moving across the cards never enlarges one, nor hides its neighbors.
-      clearTimeout(peekTimer);
-      rest = at;
+      if (x === peekOn) return;
+      hidePeek();
+      if ('late' in x.dataset && x.closest('.picking')) return;
+      // The wait starts when the pointer enters the card, and goes on while it moves over it: a hand is never still.
       peekOn = x;
-      peekTimer = setTimeout(zoomOn, 220, x);
+      peekTimer = setTimeout(zoomOn, 'late' in x.dataset ? 1000 : 300);
       return;
     }
+    if (x !== peekOn) hidePeek();
     peekOn = x;
     showPeek(x.dataset.img, false);
     peek.style.left = (e.clientX + 280 > innerWidth ? e.clientX - 270 : e.clientX + 24) + 'px';

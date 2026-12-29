@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { band, colorShares, deal, GLASS, rose, strip } from '../app/public/glass.js';
+import { band, colorShares, deal, GLASS, hue, rose, strip } from '../app/public/glass.js';
 
 const total = shares => shares.reduce((t, [, v]) => t + v, 0);
 
@@ -63,4 +63,12 @@ test('the same cards always give the same window, in valid drawings', () => {
       assert.doesNotMatch(svg, /NaN|undefined|Infinity/);
   }
   assert.match(strip(colorShares([[['G'], 1]])), new RegExp(GLASS.G));
+});
+
+test('the line under a card has its colors, in the order of the wheel', () => {
+  const colors = html => [...html.matchAll(/var\(--([A-Z])\)/g)].map(x => x[1]).join('');
+  assert.equal(colors(hue(['R', 'U'])), 'UR');
+  assert.match(hue(['R', 'U']), /var\(--U\) 0% 50%,var\(--R\) 50% 100%/);
+  assert.equal(colors(hue([])), 'C');
+  assert.equal(colors(hue(undefined)), 'C');
 });

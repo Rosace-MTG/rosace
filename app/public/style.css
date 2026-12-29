@@ -32,7 +32,6 @@
   --L: light-dark(#8f6243, #a97b5e);
   --sh1: 0 1px 2px #120d1a1c, 0 2px 8px #120d1a14;
   --sh2: 0 2px 6px #120d1a33, 0 14px 38px #120d1a4d;
-  --pane: 5px;
   --r: 10px;
   --gut: clamp(16px, 2.4vw, 36px);
   --rail: 232px;
@@ -805,44 +804,36 @@ main {
   display: inline-block;
 }
 [data-c='W'],
-.mana [data-k='W'],
-.face:has(> .ph[data-c='W']) {
+.mana [data-k='W'] {
   --c: var(--W);
 }
 [data-c='U'],
-.mana [data-k='U'],
-.face:has(> .ph[data-c='U']) {
+.mana [data-k='U'] {
   --c: var(--U);
 }
 [data-c='B'],
-.mana [data-k='B'],
-.face:has(> .ph[data-c='B']) {
+.mana [data-k='B'] {
   --c: var(--B);
 }
 [data-c='R'],
-.mana [data-k='R'],
-.face:has(> .ph[data-c='R']) {
+.mana [data-k='R'] {
   --c: var(--R);
 }
 [data-c='G'],
-.mana [data-k='G'],
-.face:has(> .ph[data-c='G']) {
+.mana [data-k='G'] {
   --c: var(--G);
 }
 [data-c='M'],
-.mana [data-k='M'],
-.face:has(> .ph[data-c='M']) {
+.mana [data-k='M'] {
   --c: var(--M);
 }
 [data-c='C'],
 [data-c='T'],
-.mana [data-k='C'],
-.face:has(> .ph[data-c='C']) {
+.mana [data-k='C'] {
   --c: var(--C);
 }
 [data-c='L'],
-.mana [data-k='L'],
-.face:has(> .ph[data-c='L']) {
+.mana [data-k='L'] {
   --c: var(--L);
 }
 .pip {
@@ -909,12 +900,41 @@ main {
     transform 0.5s var(--ease),
     box-shadow 0.3s;
 }
-/* Each card is a pane: lead around it, then glass of its color */
+/* A hairline, so that black borders stand out from the dark page */
 :is(.card, .nc, .lord, .big) .face {
-  --ring: 0 0 0 1.5px var(--lead), 0 0 0 var(--pane) var(--c, var(--line)), 0 0 26px -4px var(--c, #0000);
+  --ring: 0 0 0 1px light-dark(#0000, #ffffff1c);
 }
 .bone.face {
   --ring: 0 0 #0000;
+}
+/* The colors of the card, under it: a sliver of glass that spreads and lights up with the card */
+.hue {
+  position: relative;
+  display: block;
+  width: calc(var(--n) * 15px);
+  height: 4px;
+  margin-top: 10px;
+  border-radius: 2px;
+  background: var(--h);
+  transition: width 0.45s var(--ease);
+  pointer-events: none;
+}
+.hue::after {
+  content: '';
+  position: absolute;
+  inset: -5px 0 -9px;
+  background: inherit;
+  filter: blur(9px);
+  opacity: 0;
+  transition: opacity 0.45s;
+}
+:is(.card, .nc):is(:hover, :has(> .face:focus-visible)) .hue,
+.nc:focus-visible .hue {
+  width: 100%;
+}
+:is(.card, .nc):is(:hover, :has(> .face:focus-visible)) .hue::after,
+.nc:focus-visible .hue::after {
+  opacity: 0.75;
 }
 button.face:hover {
   box-shadow:
@@ -1039,6 +1059,10 @@ button.face:hover {
   -webkit-box-orient: vertical;
   -webkit-line-clamp: 2;
 }
+.hue + :is(.nm, b),
+.hue ~ .nm {
+  margin-top: 7px;
+}
 .card small {
   overflow: hidden;
   text-overflow: ellipsis;
@@ -1054,10 +1078,16 @@ button.face:hover {
   color: var(--mut);
   font-weight: 500;
 }
+/* Number of copies, in the corner of the image that says the least: the name, the cost and the power stay readable */
+.card > .face,
+.card > .q {
+  grid-area: 1/1;
+}
 .q {
-  position: absolute;
-  top: 8px;
-  right: 8px;
+  position: relative;
+  z-index: 1;
+  place-self: end start;
+  margin: 8px;
   background: #170f22e6;
   color: #fff;
   font-weight: 700;
@@ -1090,7 +1120,7 @@ button.face:hover {
   }
 }
 :is(.card, .pc).on .face {
-  --ring: 0 0 0 1.5px var(--lead), 0 0 0 var(--pane) var(--hot), 0 0 0 calc(var(--pane) + 2.5px) var(--bar);
+  --ring: 0 0 0 3px var(--hot);
 }
 table {
   border-collapse: collapse;
@@ -1875,7 +1905,7 @@ details:not(.menu) > summary {
   color: inherit;
 }
 .nc[aria-pressed='true'] .face {
-  --ring: 0 0 0 1.5px var(--lead), 0 0 0 var(--pane) var(--hot), 0 0 0 calc(var(--pane) + 2.5px) var(--bar);
+  --ring: 0 0 0 3px var(--hot);
 }
 .nc small {
   color: var(--mut);
@@ -2045,12 +2075,6 @@ a.deck:hover .art img {
 }
 .deck b + small {
   margin-top: -6px;
-}
-.deck .have {
-  display: flex;
-  align-items: center;
-  gap: 10px;
-  margin: 0;
 }
 .state {
   display: flex;
@@ -2344,10 +2368,10 @@ a.deck:hover .art img {
 }
 .piles {
   display: flex;
-  gap: 18px;
+  gap: 28px;
   overflow-x: auto;
   align-items: flex-start;
-  padding: 4px 4px 24px;
+  padding: 4px 4px 24px 24px;
 }
 .pile {
   flex: 0 0 var(--w);
@@ -2373,9 +2397,19 @@ a.deck:hover .art img {
 .pc .ck {
   padding: 4px;
 }
+/* Only the top of a stacked card shows: its count hangs on the left edge, before the name */
 .pc .q {
-  top: 4px;
-  right: 4px;
+  position: absolute;
+  top: 3px;
+  right: calc(100% - 14px);
+  margin: 0;
+  padding-inline: 7px;
+}
+.pc:has(.q) .ck {
+  left: 12px;
+}
+.card:has(.flag) > .q {
+  margin-bottom: 36px;
 }
 .pc:hover .ck {
   opacity: 1;
@@ -2411,7 +2445,7 @@ a.deck:hover .art img {
   cursor: pointer;
 }
 .tick:has(:checked) .face {
-  --ring: 0 0 0 1.5px var(--lead), 0 0 0 calc(var(--pane) + 1px) var(--hot);
+  --ring: 0 0 0 3px var(--hot);
 }
 .tick:has(:checked) img {
   filter: grayscale(0.75) brightness(0.75);
@@ -2423,10 +2457,10 @@ a.deck:hover .art img {
 
 /* Legality within a deck */
 :is(.card, .pc).ill .face {
-  --ring: 0 0 0 1.5px var(--lead), 0 0 0 calc(var(--pane) + 1px) var(--bad);
+  --ring: 0 0 0 2px var(--bad);
 }
 :is(.card, .pc).ill.on .face {
-  --ring: 0 0 0 1.5px var(--lead), 0 0 0 var(--pane) var(--hot), 0 0 0 calc(var(--pane) + 3px) var(--bad);
+  --ring: 0 0 0 3px var(--hot), 0 0 0 5px var(--bad);
 }
 .flag.ill {
   background: #b01230;
@@ -3148,9 +3182,6 @@ tr.ill {
   }
 }
 @media (max-width: 640px) {
-  :root {
-    --pane: 3px;
-  }
   .grid {
     grid-template-columns: repeat(auto-fill, minmax(104px, 1fr));
     gap: 18px 10px;

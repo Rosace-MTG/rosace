@@ -143,3 +143,13 @@ export function rose(shares, names) {
 /* A thin strip of glass, in the same proportions. */
 export const strip = shares =>
   `<span class="glaze" aria-hidden="true">${shares.map(([k, v]) => `<i style="flex-grow:${v.toFixed(3)};background:${GLASS[k]}"></i>`).join('')}</span>`;
+
+/* Under a card: a short line of glass in the colors of its identity, which lights up when the card is pointed at. */
+export function hue(colors) {
+  const own = WHEEL.filter(k => k !== 'C' && colors?.includes(k)),
+    list = own.length ? own : ['C'],
+    step = 100 / list.length;
+  return `<i class="hue" aria-hidden="true" style="--n:${list.length};--h:linear-gradient(90deg,${list
+    .map((k, n) => `var(--${k}) ${+(n * step).toFixed(1)}% ${+((n + 1) * step).toFixed(1)}%`)
+    .join(',')})"></i>`;
+}
