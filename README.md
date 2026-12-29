@@ -37,6 +37,12 @@ In your collection, `is:foil` and `lang:` describe the copy you own. Keywords th
 
 A deck is virtual, a plain list, until it is built: its cards are then stored together in a location. Construction rules (legality, color identity, copies, commanders) are in `app/public/decks.js`.
 
+The "Suggestions" view of the Build tab (`app/public/suggest.js`) says what a deck lacks and which cards would help, owned ones first:
+
+- Roles (ramp, card advantage, removal…) come from the [Tagger](https://tagger.scryfall.com) tags on Scryfall. Commander only.
+- Themes, creature types or mechanics that keep coming back, are found in the text of the cards.
+- Cards usually played with a commander come from EDHREC (`app/edhrec.mjs`). It has no official API, so this may break: suggestions then rely on Scryfall alone. Only the name of the commander is sent, and it can be turned off.
+
 ## Data
 
 | System  | Folder                                                |
