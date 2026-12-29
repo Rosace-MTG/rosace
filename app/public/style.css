@@ -1908,3 +1908,13 @@ form:has(select[name='deck'] option:not([value='']):checked) .fordeck {
 .bl .ctl .why {
   flex: 1;
 }
+.have {
+  margin-block: 8px;
+}
+.have summary {
+  cursor: pointer;
+  font-weight: 700;
+}
+.have li {
+  margin-block: 4px;
+}

@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { commanderPage, readPage, slugOf } from '../app/edhrec.mjs';
+import { cardPages, commanderPage, readPage, slugOf } from '../app/edhrec.mjs';
 
 const card = (name, num_decks, potential_decks, synergy) => ({ name, num_decks, potential_decks, synergy });
 const page = (...cardviews) => ({
@@ -11,7 +11,7 @@ async function withPages(pages, run) {
   const real = globalThis.fetch,
     asked = [];
   globalThis.fetch = async url => {
-    const slug = /commanders\/(.+)\.json$/.exec(url)[1];
+    const slug = /(?:commanders|cards)\/(.+)\.json$/.exec(url)[1];
     asked.push(slug);
     const p = pages[slug] ?? 403;
     return typeof p === 'number' ? new Response('', { status: p }) : Response.json(p);
@@ -31,7 +31,7 @@ test('writes names the way EDHREC does', () => {
 });
 test('keeps the share of decks and the synergy, and skips broken entries', () => {
   const p = readPage(page(card('Opt', 50, 200, 0.1), card('Bad', 1, 0, 0), {}), 'x');
-  assert.deepEqual(p, { slug: 'x', decks: 200, cards: [{ n: 'Opt', rate: 0.25, syn: 0.1 }] });
+  assert.deepEqual(p, { slug: 'x', decks: 200, cards: [{ n: 'Opt', rate: 0.25, syn: 0.1, lift: 0 }] });
   assert.equal(readPage({ something: 'else' }, 'x'), null);
 });
 test('finds partners in either order, and asks only once', async () => {
@@ -54,4 +54,18 @@ test('follows a redirect once, to a commander only', async () => {
 test('tells an unknown commander from an outage', async () => {
   assert.equal((await withPages({}, () => commanderPage(['Nobody'])))[0], null);
   await assert.rejects(withPages({ down: 500 }, () => commanderPage(['Down'])));
+});
+test('reads the pages of cards, whatever happens to some of them', async () => {
+  const known = page(card('Opt', 1, 2, 0));
+  known.container.json_dict.cardlists.unshift({ tag: 'topcommanders', cardviews: [card('Some Commander', 1, 2, 0)] });
+  const [pages, asked] = await withPages({ shock: known, broken: 500 }, () =>
+    cardPages(['Shock', 'Nothing', 'Broken']),
+  );
+  assert.deepEqual(
+    pages[0].cards.map(c => c.n),
+    ['Opt'],
+  );
+  assert.deepEqual([pages[1], pages[2]], [null, null]);
+  assert.equal(asked.length, 3);
+  await assert.rejects(withPages({ broken: 500 }, () => cardPages(['Broken'])));
 });
