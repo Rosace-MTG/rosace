@@ -1,15 +1,44 @@
-# A v1.2.3 tag (created by "npm version") builds the installers and publishes the release.
+# Merging a pull request into main creates the next version, builds the installers and publishes the release.
+# See scripts/auto-release.mjs for what decides the version. Pushing a v1.2.3 tag by hand does the same.
 # The release does not wait for macOS: GitHub often has no macOS runner available.
 name: Release
 on:
-  push: { tags: ['v*'] }
+  push: { branches: [main], tags: ['v*'] }
 permissions: { contents: read }
 jobs:
+  # Tags pushed by a workflow do not start another one, so everything happens in the same run.
+  version:
+    runs-on: ubuntu-latest
+    concurrency: { group: version }
+    permissions: { contents: write, pull-requests: read }
+    outputs: { tag: '${{ steps.manual.outputs.tag || steps.auto.outputs.tag }}' }
+    steps:
+      - id: manual
+        if: github.ref_type == 'tag'
+        run: echo "tag=$GITHUB_REF_NAME" >> "$GITHUB_OUTPUT"
+      - if: github.ref_type == 'branch'
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with: { ref: main, fetch-depth: 0, persist-credentials: false }
+      - if: github.ref_type == 'branch'
+        uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with: { node-version: 24 }
+      - if: github.ref_type == 'branch'
+        run: npm test
+      - id: auto
+        if: github.ref_type == 'branch'
+        run: |
+          gh auth setup-git
+          git config user.name 'github-actions[bot]'
+          git config user.email '41898282+github-actions[bot]@users.noreply.github.com'
+          node scripts/auto-release.mjs
+        env: { GH_TOKEN: '${{ github.token }}' }
   build-windows:
+    needs: version
+    if: needs.version.outputs.tag
     runs-on: windows-latest
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        with: { persist-credentials: false }
+        with: { ref: '${{ needs.version.outputs.tag }}', persist-credentials: false }
       - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with: { node-version: 24 }
       - run: npm ci
@@ -21,10 +50,12 @@ jobs:
           path: dist/*.exe
           if-no-files-found: error
   build-macos:
+    needs: version
+    if: needs.version.outputs.tag
     runs-on: macos-latest
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        with: { persist-credentials: false }
+        with: { ref: '${{ needs.version.outputs.tag }}', persist-credentials: false }
       - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with: { node-version: 24 }
       - run: npm ci
@@ -36,27 +67,33 @@ jobs:
           path: dist/*.dmg
           if-no-files-found: error
   publish:
-    needs: build-windows
+    needs: [version, build-windows]
     runs-on: ubuntu-latest
     permissions: { contents: write }
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        with: { persist-credentials: false }
+        with: { ref: '${{ needs.version.outputs.tag }}', persist-credentials: false }
       - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with: { node-version: 24 }
       - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with: { path: dist, name: installer-exe }
       - run: node scripts/package-update.mjs
-        env: { UPDATE_SIGNING_KEY: '${{ secrets.UPDATE_SIGNING_KEY }}' }
-      - run: gh release create "$GITHUB_REF_NAME" --verify-tag --generate-notes --title "Collection Magic ${GITHUB_REF_NAME#v}" dist/*.exe dist/update.json dist/update.sig
-        env: { GH_TOKEN: '${{ github.token }}' }
+        env:
+          { UPDATE_SIGNING_KEY: '${{ secrets.UPDATE_SIGNING_KEY }}', RELEASE_TAG: '${{ needs.version.outputs.tag }}' }
+      - run: gh release create "$RELEASE_TAG" --verify-tag --generate-notes --title "Collection Magic ${RELEASE_TAG#v}" dist/*.exe dist/update.json dist/update.sig
+        env: { GH_TOKEN: '${{ github.token }}', RELEASE_TAG: '${{ needs.version.outputs.tag }}' }
   # Added to the release once ready. If GitHub had no macOS runner, re-run the failed jobs to add it later.
   publish-macos:
-    needs: [publish, build-macos]
+    needs: [version, publish, build-macos]
     runs-on: ubuntu-latest
     permissions: { contents: write }
     steps:
       - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with: { path: dist, name: installer-dmg }
-      - run: gh release upload "$GITHUB_REF_NAME" dist/*.dmg --clobber
-        env: { GH_TOKEN: '${{ github.token }}', GH_REPO: '${{ github.repository }}' }
+      - run: gh release upload "$RELEASE_TAG" dist/*.dmg --clobber
+        env:
+          {
+            GH_TOKEN: '${{ github.token }}',
+            GH_REPO: '${{ github.repository }}',
+            RELEASE_TAG: '${{ needs.version.outputs.tag }}',
+          }

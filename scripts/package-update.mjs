@@ -13,7 +13,7 @@ const fail = message => {
   process.exit(1);
 };
 
-const tag = process.env.GITHUB_REF_NAME;
+const tag = process.env.RELEASE_TAG;
 if (tag && tag !== 'v' + pkg.version)
   fail(`Tag ${tag} does not match version ${pkg.version} in package.json. Use "npm version".`);
 if (!process.env.UPDATE_SIGNING_KEY) fail('Missing UPDATE_SIGNING_KEY: add the private key to the repository secrets.');

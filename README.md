@@ -74,6 +74,17 @@ The repository must be **public**: the app reads releases without a GitHub accou
 
 ## Releasing
 
+Merging a pull request into `main` releases a new version. Its labels choose the number:
+
+| Label            | Version              |
+| ---------------- | -------------------- |
+| none             | Minor: 1.4.0 → 1.5.0 |
+| `patch` or `bug` | Patch: 1.4.0 → 1.4.1 |
+| `major`          | Major: 1.4.0 → 2.0.0 |
+| `no-release`     | No release           |
+
+Pull requests that do not change the app itself (documentation, tests, workflows) are not released. Neither are commits pushed directly to `main`. To release by hand:
+
     npm version minor          # or patch, or major: creates the commit and the tag
     git push --follow-tags
 
