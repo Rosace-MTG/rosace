@@ -3,7 +3,7 @@
 import { canBeCommander, canPair, cardProblems, checkDeck } from './decks.js';
 import { findMissing, FORMATS as FILE_FORMATS, printingKey, readCollection, toManaBoxCSV } from './importers.js';
 import { compileSearch, flags } from './search.js';
-import { findThemes, firstView, landFits, nameQueries, ROLES, score } from './suggest.js';
+import { findThemes, firstView, nameQueries, ROLES, score, suggestible } from './suggest.js';
 
 /* ---------- Helpers ---------- */
 const $ = (s, r = document) => r.querySelector(s),
@@ -2022,7 +2022,10 @@ function buildTile(g) {
 let bGroups = [];
 function buildList(d) {
   if (B.src === 'all') return (bGroups = B.res?.list ?? []);
-  if (B.src === 'sug') return (bGroups = B.sug.list);
+  if (B.src === 'sug') {
+    const id = deckColors(d);
+    return (bGroups = B.sug.list.filter(g => suggestible(rulesK(g.key) ?? card(g.rep), d.format, id)));
+  }
   const search = compile(B.q),
     first = new Set(),
     id = deckColors(d);
@@ -2176,6 +2179,7 @@ function tabBuild(d) {
     sug = B.src === 'sug',
     id = deckColors(d);
   feed = { list: g, tpl: buildTile };
+  if (sug && !B.sug.busy && B.sug.basis != null && B.sug.basis !== sugBasis(d)) queueMicrotask(loadSug);
   sideOpen ??= matchMedia('(min-width: 861px)').matches;
   return `<div class="builder"><aside class="side"><details id="side"${sideOpen ? ' open' : ''}><summary class="bcount" id="bcount">${bCount(d)}</summary><div id="side-c"></div><div id="side-b"></div></details>
   <div id="drops">${ZONES.filter(([z]) => z !== 'cmd' || d.format === 'commander')
@@ -2263,7 +2267,7 @@ function moveCopy({ k, n, c }, from, to) {
     cs.some(x => x.k === k && x.q > 0) ? '' : `${n} retirée du deck`,
     { quiet },
   );
-  if (!quiet) return void loadSug();
+  if (!quiet) return;
   refreshBuild(k);
   if (dlg.open && dlgRender) dlgRender();
 }
@@ -2393,9 +2397,9 @@ function rankCards(d, found, theme) {
     out = new Map();
   for (const c of found) {
     const key = frontKey(c.n);
-    if (skip.has(key) || out.has(key) || /\bBasic\b/.test(c.t) || !landFits(c, id)) continue;
+    if (skip.has(key) || out.has(key)) continue;
     const rules = rulesK(key) ?? c;
-    if (cardProblems(rules, d.format, '', d.format === 'commander' ? id : null).length) continue;
+    if (!suggestible(rules, d.format, id)) continue;
     const own = ownedK(key),
       e = stats.get(key),
       why = [];
@@ -2425,6 +2429,13 @@ const sugShown = ({ own, rest }) => [
   ...(B.sug.own ? [] : rest.filter(g => !B.sug.max || (g.eur != null && g.eur <= +B.sug.max)).slice(0, LEN)),
 ];
 let sugRun = 0;
+/* What suggestions depend on, besides the cards of the deck: when it changes, they are made again. */
+const sugBasis = d => [d.format, usualKey(d), deckColors(d)?.join('')].join('|');
+/* The colors of the commander decide everything: fetches them if they are not known yet. */
+async function loadLead(d) {
+  const names = d.cards.filter(c => c.z === 'cmd' && !infoK(c.k)?.t).map(c => c.n);
+  if (names.length) await store(await loadNamed(names));
+}
 /* Fetches what is missing for the selected view, then shows it. The list stays put while cards are added. */
 async function loadSug() {
   const b = B,
@@ -2440,8 +2451,16 @@ async function loadSug() {
       draw();
     };
   x.note = '';
+  if (x.basis !== sugBasis(deck())) {
+    x.basis = sugBasis(deck());
+    x.all = null;
+    x.list = [];
+  }
   try {
     busy('Analyse du deck…');
+    await loadLead(deck());
+    if (!live()) return;
+    x.basis = sugBasis(deck());
     try {
       await loadUsual(deck());
     } catch {
@@ -2454,6 +2473,13 @@ async function loadSug() {
       themes = deckThemes(d),
       usual = usualOf(d),
       list = deckRoles(d);
+    if (d.format === 'commander' && !deckColors(d)) {
+      x.view = x.all = null;
+      x.list = [];
+      if (commandersOf(d).length)
+        x.note = 'Les couleurs de ton commandant ne sont pas encore connues : pas de suggestion sans elles.';
+      return;
+    }
     const exists = v =>
       v === 'usual'
         ? !!usual?.cards.length
@@ -2534,7 +2560,8 @@ function sugPanel(d) {
     usual = usualOf(d),
     r = deckRoles(d).find(r => r.k === x.view),
     lead = d.cards.some(c => c.z === 'cmd'),
-    skip = skipped(d).length;
+    skip = skipped(d).length,
+    may = maybeCommanders(d);
   const text = r
     ? r.n < r.goal
       ? `Il manque environ ${pl(r.goal - r.n, 'carte')} dans ce rôle pour atteindre ton objectif.`
@@ -2545,11 +2572,9 @@ function sugPanel(d) {
         ? 'Des cartes qui vont dans le sens de ce que ton deck fait déjà.'
         : '';
   const notes = [
-    commander &&
-      !lead &&
-      'Choisis d’abord un commandant : sans lui, les suggestions ne tiennent pas compte des couleurs.',
     x.note,
     !x.busy &&
+      (lead || !commander) &&
       !x.view &&
       !x.note &&
       'Pas encore assez de cartes pour repérer un thème : il en faut environ 8 qui vont ensemble.',
@@ -2560,6 +2585,7 @@ function sugPanel(d) {
     [['', 'Tous les prix'], ...[1, 2, 5, 10, 20, 50].map(n => [String(n), `Jusqu’à ${n} €`])],
     x.max,
   )}</select>${commander ? `<button data-act="sug-goals">Objectifs</button><button data-act="sug-edhrec" aria-pressed="${pref.edhrec !== '0'}" title="Seul le nom du commandant est envoyé à EDHREC">Utiliser EDHREC</button>` : ''}${skip ? `<button data-act="sug-back">Revoir ${skip > 1 ? `les ${N(skip)} cartes écartées` : 'la carte écartée'}</button>` : ''}</div>
+  ${commander && !lead ? `<p><b>Ce deck n’a pas de commandant.</b> Choisis-le pour avoir des suggestions dans ses couleurs${may.length ? ' :' : ', par exemple en glissant sa carte vers la zone « Commandant ».'}</p>${may.length ? `<p class="row">${setCmdButtons(may)}</p>` : ''}` : ''}
   ${notes.map(n => `<p class="sub">${esc(n)}</p>`).join('')}
   ${x.busy ? `<p role="status">${esc(x.busy)}</p>` : `<p>${esc(text)}${x.view && !x.list.length && !x.note ? ' Aucune carte à proposer avec ces filtres.' : ''}</p>`}
   ${commander ? `<p class="sub">Rôles et popularité : Scryfall.${usual ? ` Decks avec ce commandant : <a href="https://edhrec.com/commanders/${esc(usual.slug)}" target="_blank" rel="noopener noreferrer">EDHREC</a>, ${pl(usual.decks, 'deck')}.` : ''}</p>` : ''}`;
@@ -2618,6 +2644,12 @@ function deckTabs(d, al) {
     .map(([k, l]) => `<button role="tab" data-act="tab" data-k="${k}" aria-selected="${deckTab === k}">${l}</button>`)
     .join('');
 }
+/* Cards that could lead a Commander deck that has no commander yet. */
+const maybeCommanders = d =>
+    d.format === 'commander' && !d.cards.some(c => c.z === 'cmd')
+      ? d.cards.filter(c => infoK(c.k) && canBeCommander(infoK(c.k)))
+      : [],
+  setCmdButtons = l => l.map(c => `<button data-act="set-cmd" data-k="${esc(c.k)}">${esc(nameK(c))}</button>`).join('');
 function pageDeck(id) {
   const d = S.decks.get(id);
   if (!d) {
@@ -2637,10 +2669,7 @@ function pageDeck(id) {
     ),
     nS = sum(spells, c => c.q),
     avg = nS ? sum(spells, c => c.q * infoK(c.k).cmc) / nS : 0;
-  const leg =
-    d.format === 'commander' && !d.cards.some(c => c.z === 'cmd')
-      ? d.cards.filter(c => infoK(c.k) && canBeCommander(infoK(c.k)))
-      : [];
+  const leg = maybeCommanders(d);
   if (!d.cards.length && deckTab === 'deck') deckTab = 'build';
   if (!chk.problems.size && DF.bad) DF = { ...DF, bad: false };
   const cov = d.cards.find(c => c.z === 'cmd') || d.cards.find(c => typeOfCard(infoK(c.k)) !== 'Land'),
@@ -2685,7 +2714,7 @@ function pageDeck(id) {
                   true,
                 )}</div></section>`
               : '<p class="none">Ajoute des cartes pour voir la courbe et la répartition.</p>'
-            : `<div class="row dfind"><input id="d-q" type="search" placeholder="Chercher dans le deck, ex. t:elf mv<=2" value="${esc(DF.q)}" aria-label="Chercher dans le deck" autocomplete="off">${SYNTAX_BTN}${chk.problems.size ? `<button data-act="d-bad" class="danger" aria-pressed="${DF.bad}">Cartes illégales (${N(chk.problems.size)})</button>` : ''}<button data-act="tab" data-k="build">Ajouter des cartes</button></div>${searchNotes(compile(DF.q))}${leg.length ? `<p class="row">Commandant possible : ${leg.map(c => `<button data-act="set-cmd" data-k="${esc(c.k)}">${esc(nameK(c))}</button>`).join('')}</p>` : ''}${deckCards(d, al, chk)}`;
+            : `<div class="row dfind"><input id="d-q" type="search" placeholder="Chercher dans le deck, ex. t:elf mv<=2" value="${esc(DF.q)}" aria-label="Chercher dans le deck" autocomplete="off">${SYNTAX_BTN}${chk.problems.size ? `<button data-act="d-bad" class="danger" aria-pressed="${DF.bad}">Cartes illégales (${N(chk.problems.size)})</button>` : ''}<button data-act="tab" data-k="build">Ajouter des cartes</button></div>${searchNotes(compile(DF.q))}${leg.length ? `<p class="row">Commandant possible : ${setCmdButtons(leg)}</p>` : ''}${deckCards(d, al, chk)}`;
   $('#main').innerHTML =
     `<section class="dhead">${cov ? `<div class="cov card${hero && sel.has(cid(cov)) ? ' on' : ''}${hero && chk.by.has(cid(cov)) ? ' ill' : ''}" ${hero ? `data-g="${esc(cid(cov))}" ` : ''}data-k="${esc(cov.k)}"><button class="face" data-act="d-card" aria-label="${esc(nameK(cov))}">${cface(al, cov)}${hero && chk.by.has(cid(cov)) ? `<span class="flag ill">${esc(chk.by.get(cid(cov)).join(', '))}</span>` : ''}</button>${hero ? ck(cid(cov), nameK(cov)) : ''}</div>` : ''}<div class="head"><a class="back" href="#decks">Decks</a><h1>${esc(d.name)}</h1><p id="dsum">${deckLine(d)}</p>
   <div class="row"><button data-act="${d.loc ? 'd-unmount' : 'd-mount'}">${d.loc ? 'Démonter le deck' : 'Monter le deck'}</button><button data-act="d-edit">Réglages du deck</button><button data-act="d-paste">Coller une liste</button><button data-act="d-copy">Copier la liste</button><button class="danger" data-act="d-del">Supprimer</button></div></div></section><div id="dwarn">${deckWarnings(d, chk)}</div>

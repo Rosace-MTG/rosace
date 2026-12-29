@@ -1,3 +1,5 @@
+import { cardProblems } from './decks.js';
+
 /* What a deck lacks, and how to look for cards that would help. No network access here.
    A card is described by its rules, as in decks.js: { n: name, t: type line, x: Oracle text, rk: popularity }. */
 
@@ -134,10 +136,19 @@ export function nameQueries(q, names, max = 1000) {
 
 /* Fetch lands have no color identity: leaves out those that look for lands the deck does not play. */
 const BASICS = { Plains: 'W', Island: 'U', Swamp: 'B', Mountain: 'R', Forest: 'G' };
-export const landFits = (c, identity) =>
+const landFits = (c, identity) =>
   !/Land/.test(front(c)) ||
   !identity ||
   Object.entries(BASICS).every(([t, color]) => identity.includes(color) || !new RegExp(`\\b${t}\\b`).test(c.x || ''));
+
+/* Whether a card may be proposed for a deck. When its legality or the colors of the commander are unknown, it may not. */
+export function suggestible(c, format, identity) {
+  if (!c?.t || /\bBasic\b/.test(front(c))) return false;
+  if (format === 'casual') return true;
+  if (!c.leg?.includes(format) || (format === 'commander' && !(identity && c.ci))) return false;
+  const colors = format === 'commander' ? identity : null;
+  return !cardProblems(c, format, '', colors).length && landFits(c, colors);
+}
 
 /* Higher is better. played: what EDHREC says of this card with this commander, if anything. */
 export const score = (c, played) =>
