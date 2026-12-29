@@ -1390,13 +1390,21 @@ td.bad {
 }
 #peek {
   position: fixed;
-  z-index: 15;
+  inset: auto;
+  margin: 0;
+  padding: 0;
+  border: 0;
+  background: none;
   width: 240px;
   aspect-ratio: 63/88;
   object-fit: cover;
   border-radius: 11px;
   box-shadow: 0 10px 34px #0008;
   pointer-events: none;
+}
+#peek.big {
+  width: min(380px, 100vw - 16px, (100vh - 16px) * 63 / 88);
+  border-radius: 17px;
 }
 @media (max-width: 860px) {
   #nav {

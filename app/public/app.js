@@ -864,6 +864,8 @@ const picked = g => g.items.every(i => sel.has(i.id));
 const fx = i => `<span class="fx${i?.foil === 'etched' ? ' foil etched' : i?.foil === 'foil' ? ' foil' : ''}"></span>`;
 const pic = (i, eager) =>
   `<span class="ph" data-c="${bucket(i)}"><b>${esc(title(i))}</b><i>${esc(i.setn)}</i></span>${image(i) ? `<img src="${esc(image(i))}" alt="" loading="${eager ? 'eager' : 'lazy'}" decoding="async">` : ''}${fx(i)}`;
+/* On a suggestion: hovering it shows the card large enough to be read. */
+const zoom = i => (image(i) ? ` data-zoom="${esc(image(i))}"` : '');
 function tile(g) {
   const i = g.rep;
   return `<article class="card${picked(g) ? ' on' : ''}" data-g="${esc(g.key)}"><button class="face" data-act="card" aria-label="${esc(title(i))}">${pic(i)}</button>
@@ -1337,13 +1339,13 @@ function nearHtml() {
       inDeck(n) ? 'Dans le deck' : owned(n) ? 'Tu l’as' : info(n)?.eur != null ? E(info(n).eur) : 'Pas possédée';
   const card1 = l => {
     const i = ownedK(frontKey(l.n))[0] ?? asItem(info(l.n));
-    return `<button class="nc" data-act="near" data-k="${esc(frontKey(l.n))}"><span class="face">${pic(i)}</span><b>${esc(title(i))}</b><small>${state(l.n)}, dans ${N(Math.round(l.rate * 100))} % de ses decks</small></button>`;
+    return `<button class="nc" data-act="near" data-k="${esc(frontKey(l.n))}"${zoom(i)}><span class="face">${pic(i)}</span><b>${esc(title(i))}</b><small>${state(l.n)}, dans ${N(Math.round(l.rate * 100))} % de ses decks</small></button>`;
   };
   const piece = n =>
     self(n)
       ? `<b>${esc(n)}</b>`
       : info(n)
-        ? `<button class="lnk" data-act="near" data-k="${esc(frontKey(n))}">${esc(n)}</button> <small>(${state(n).toLowerCase()})</small>`
+        ? `<button class="lnk" data-act="near" data-k="${esc(frontKey(n))}"${zoom(ownedK(frontKey(n))[0] ?? asItem(info(n)))}>${esc(n)}</button> <small>(${state(n).toLowerCase()})</small>`
         : esc(n);
   return `${top(
     `<button data-act="near-own" aria-pressed="${nearOpts.own}">Mes cartes seulement</button>${d && d.format !== 'casual' ? `<button data-act="near-id" aria-pressed="${B.id}" title="Autorisées dans le format et les couleurs du deck">Cartes légales seulement</button>` : ''}<button data-act="near-edhrec" aria-pressed="${pref.edhrec !== '0'}" title="Envoie à EDHREC le nom de la carte">Utiliser EDHREC</button>`,
@@ -2211,8 +2213,8 @@ function buildTile(g) {
     n = inDeck(d, g.key),
     i = g.rep;
   if (!isPic())
-    return `<div class="bl card${n ? ' on' : ''}" data-b="${esc(g.key)}" data-img="${esc(image(i))}"><button class="lnk" data-act="b-see">${esc(title(i))}</button><span class="mc">${pips(card(i).mc)}</span>${buildCtl(d, g)}</div>`;
-  return `<article class="card${n ? ' on' : ''}" data-b="${esc(g.key)}"><button class="face" data-act="b-see" aria-label="Détails de ${esc(title(i))}">${pic(i)}</button><button class="lnk nm" data-act="b-see">${esc(title(i))}</button>${buildCtl(d, g)}</article>`;
+    return `<div class="bl card${n ? ' on' : ''}" data-b="${esc(g.key)}" data-img="${esc(image(i))}"${g.why ? zoom(i) : ''}><button class="lnk" data-act="b-see">${esc(title(i))}</button><span class="mc">${pips(card(i).mc)}</span>${buildCtl(d, g)}</div>`;
+  return `<article class="card${n ? ' on' : ''}" data-b="${esc(g.key)}"><button class="face" data-act="b-see"${g.why ? zoom(i) : ''} aria-label="Détails de ${esc(title(i))}">${pic(i)}</button><button class="lnk nm" data-act="b-see">${esc(title(i))}</button>${buildCtl(d, g)}</article>`;
 }
 let bGroups = [];
 function buildList(d) {
@@ -4223,25 +4225,62 @@ document.addEventListener('submit', async e => {
   document.documentElement.addEventListener('pointerleave', off);
   document.addEventListener('scroll', off, true);
 }
+/* Image of the card under the pointer. data-img: follows the pointer; data-zoom: larger, and stays beside the card.
+   As a popover, it also shows above an open dialog. */
 const peek = document.createElement('img');
 peek.id = 'peek';
 peek.alt = '';
-peek.hidden = true;
+peek.popover = 'manual';
 document.body.append(peek);
-if (matchMedia('(hover:hover)').matches)
+let peekOn = null,
+  peekTimer = 0;
+const peekOpen = () => peek.matches(':popover-open');
+function hidePeek() {
+  clearTimeout(peekTimer);
+  peekOn = null;
+  if (peekOpen()) peek.hidePopover();
+}
+function showPeek(src, big) {
+  if (peek.getAttribute('src') !== src) peek.src = src;
+  peek.classList.toggle('big', big);
+  if (!peekOpen()) peek.showPopover();
+}
+function zoomOn(el) {
+  if (!el.isConnected) return hidePeek();
+  showPeek(el.dataset.zoom, true);
+  const box = el.getBoundingClientRect(),
+    w = peek.offsetWidth,
+    right = box.right + 14,
+    left = box.left - 14 - w;
+  peek.style.left = (right + w <= innerWidth - 8 ? right : left >= 8 ? left : Math.max(8, innerWidth - w - 8)) + 'px';
+  peek.style.top =
+    Math.max(8, Math.min((box.top + box.bottom - peek.offsetHeight) / 2, innerHeight - peek.offsetHeight - 8)) + 'px';
+}
+if (matchMedia('(hover:hover)').matches) {
   document.addEventListener('mousemove', e => {
-    const x = e.target.closest?.('[data-img]'),
-      src = !dlg.open && !document.body.matches('.dragging') && x?.dataset.img;
-    peek.hidden = !src;
-    if (!src) return;
-    if (peek.getAttribute('src') !== src) peek.src = src;
+    const x = !e.buttons && !document.body.matches('.dragging') && e.target.closest?.('[data-zoom],[data-img]');
+    if (!x || !(x.dataset.zoom || x.dataset.img)) return hidePeek();
+    if (x.dataset.zoom) {
+      if (x === peekOn) return;
+      clearTimeout(peekTimer);
+      peekOn = x;
+      // Waits a little, so as not to flash cards the pointer only passes over.
+      peekTimer = setTimeout(zoomOn, peekOpen() ? 60 : 250, x);
+      return;
+    }
+    clearTimeout(peekTimer);
+    peekOn = null;
+    showPeek(x.dataset.img, false);
     peek.style.left = (e.clientX + 280 > innerWidth ? e.clientX - 270 : e.clientX + 24) + 'px';
     peek.style.top = Math.max(8, Math.min(e.clientY - 120, innerHeight - 350)) + 'px';
   });
+  for (const n of ['pointerdown', 'click', 'keydown', 'scroll']) document.addEventListener(n, hidePeek, true);
+  document.documentElement.addEventListener('mouseleave', hidePeek);
+}
 document.addEventListener(
   'error',
   e => {
-    if (e.target.id === 'peek') e.target.hidden = true;
+    if (e.target.id === 'peek') hidePeek();
     else if (e.target.tagName === 'IMG') e.target.remove();
   },
   true,
