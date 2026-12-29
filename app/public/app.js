@@ -1424,6 +1424,7 @@ async function editLoc(id) {
 }
 
 /* ---------- Decks ---------- */
+/* A deck without a location is virtual: only a list, whose cards stay wherever they are stored. */
 const mkDeck = (name, format = 'commander', cs = [], loc = null) => ({
   id: uid(),
   name,
@@ -1561,34 +1562,41 @@ function pageDecks() {
               .map(x => `<i class="dot" data-c="${x}"></i>`)
               .join(
                 '',
-              )}</span><span>${miss ? pl(miss, 'manquante') : 'Toutes possédées'}${pick ? `, ${N(pick)} à sortir` : ''}</span></span></a>`;
+              )}</span><span>${miss ? pl(miss, 'manquante') : 'Toutes possédées'}${!d.loc ? ', virtuel' : pick ? `, ${N(pick)} à sortir` : ''}</span></span></a>`;
           })
           .join('')}</div>`
       : `<p class="none">Aucun deck pour l’instant. Pars d’un emplacement, colle une liste Moxfield, ou commence une page blanche.</p>`
   }`;
+}
+const NEW_LOC = ['+', 'Nouvel emplacement au nom du deck'];
+/* Virtual or stored: the location is only asked for a stored deck. */
+const deckKind = (loc, more = '') => `<fieldset><legend>Ce deck est</legend>
+  <label class="opt"><input type="radio" name="kind" value="virtual"${loc ? '' : ' checked'}><span><b>Virtuel</b> : une liste, par exemple un deck construit sur Moxfield. Tes cartes ne bougent pas.</span></label>
+  <label class="opt"><input type="radio" name="kind" value="stored"${loc ? ' checked' : ''}><span><b>Monté en vrai</b> : ses cartes sont rangées ensemble dans un emplacement.</span></label>
+  <div class="stored"><label>Rangé dans<select name="loc">${locOpts(loc || '+', [NEW_LOC])}</select></label>${more}</div></fieldset>`;
+/* Location chosen with deckKind, and the one to create if needed. */
+function deckLoc(r, name) {
+  if (r.kind !== 'stored') return { loc: null };
+  if (r.loc !== '+') return { loc: r.loc };
+  const add = newLoc(name);
+  return { loc: add.id, add };
 }
 async function newDeck(fromLoc = '') {
   const l = S.locations.get(fromLoc);
   const r = await ask(
     'Nouveau deck',
     `<label>Nom<input name="name" required maxlength="80" value="${esc(l?.name || '')}"></label><label>Format<select name="format">${opt(FORMATS, 'commander')}</select></label>
-  <label>Rangé dans<select name="loc">${locOpts(fromLoc, [
-    ['', 'Pas encore rangé'],
-    ['+', 'Nouvel emplacement au nom du deck'],
-  ])}</select></label>
-  <label class="chk"><input type="checkbox" name="fill"${l ? ' checked' : ''}> Remplir avec les cartes de cet emplacement (sans les jetons)</label>
-  <label>Ou colle une liste (Moxfield, Arena, MTGO)<textarea name="list" rows="6" placeholder="1 Sol Ring&#10;1 Command Tower"></textarea></label>`,
+  <label>Liste des cartes (Moxfield, Arena, MTGO)<textarea name="list" rows="6" placeholder="1 Sol Ring&#10;1 Command Tower"></textarea></label>
+  ${deckKind(fromLoc, '<label class="opt fill"><input type="checkbox" name="fill" checked><span>Sans liste collée, remplir avec les cartes de cet emplacement (sans les jetons)</span></label>')}`,
     'Créer',
   );
   if (!r) return;
   const d = mkDeck(r.name.trim() || 'Deck sans nom', r.format),
     P = { decks: { put: [d] } };
-  if (r.loc === '+') {
-    const n = newLoc(d.name);
-    P.locations = { put: [n] };
-    d.loc = n.id;
-  } else d.loc = r.loc || null;
-  if (r.fill && d.loc && r.loc !== '+')
+  const { loc, add } = deckLoc(r, d.name);
+  d.loc = loc;
+  if (add) P.locations = { put: [add] };
+  if (r.fill && loc && !add && !r.list.trim())
     d.cards = [
       ...groupBy(
         items().filter(i => i.loc === d.loc && !isToken(i)),
@@ -1986,9 +1994,10 @@ function tabPick(d, al) {
   const pick = [...al.values()].flatMap(a => a.pick),
     n = sum(pick, x => x[1]),
     T = new Set(ticks[d.id] || []);
-  if (!n) return '<p class="none">Rien à sortir : tout ce que tu possèdes pour ce deck est déjà avec lui.</p>';
+  if (!n)
+    return `<p class="none">${d.loc ? 'Rien à sortir : tout ce que tu possèdes pour ce deck est déjà avec lui.' : 'Tu n’as aucune carte disponible pour monter ce deck.'}</p>`;
   const done = sum(pick, ([i, q]) => (T.has(i.id) ? q : 0));
-  return `<div class="bcount"><b id="tk">${N(done)} / ${N(n)} sorties</b><button class="hot" data-act="d-picked">Ranger les cochées avec le deck</button><button data-act="d-pickall">Tout cocher</button></div>
+  return `${d.loc ? '' : '<p class="sub">Ce deck est virtuel. Pour le monter en vrai, coche les cartes que tu sors de tes boîtes : elles seront rangées dans un nouvel emplacement à son nom.</p>'}<div class="bcount"><b id="tk">${N(done)} / ${N(n)} sorties</b><button class="hot" data-act="d-picked">${d.loc ? 'Ranger les cochées avec le deck' : 'Monter le deck avec les cochées'}</button><button data-act="d-pickall">Tout cocher</button></div>
   ${[...groupBy(pick, x => x[0].loc)]
     .sort((a, b) => cmp(locName(a[0]), locName(b[0])))
     .map(
@@ -2022,7 +2031,7 @@ const deckLine = d =>
           .map(x => label(COLORS, x).toLowerCase())
           .join(', ')}`
       : ''
-  }. ${d.loc ? `Rangé dans <a href="#location-${esc(d.loc)}">${esc(locName(d.loc))}</a>.` : 'Pas encore rangé.'}`;
+  }. ${d.loc ? `Rangé dans <a href="#location-${esc(d.loc)}">${esc(locName(d.loc))}</a>.` : 'Deck virtuel.'}`;
 function pageDeck(id) {
   const d = S.decks.get(id);
   if (!d) {
@@ -2061,7 +2070,7 @@ function pageDeck(id) {
   const tabs = [
     ['deck', `Deck (${N(sum(d.cards, c => c.q))})`],
     ['build', 'Construire'],
-    ['pick', `À sortir (${N(nPick)})`],
+    ['pick', `${d.loc ? 'À sortir' : 'Monter le deck'} (${N(nPick)})`],
     ['missing', `Manquantes (${N(miss + sum(busy, x => x[1]))})`],
     ['stats', 'Statistiques'],
   ];
@@ -2760,14 +2769,16 @@ const ACT = {
     const d = S.decks.get(deckId),
       r = await ask(
         'Réglages du deck',
-        `<label>Nom<input name="name" required maxlength="80" value="${esc(d.name)}"></label><label>Format<select name="format">${opt(FORMATS, d.format)}</select></label><label>Rangé dans<select name="loc">${locOpts(d.loc || '', [['', 'Pas encore rangé']])}</select></label>`,
+        `<label>Nom<input name="name" required maxlength="80" value="${esc(d.name)}"></label><label>Format<select name="format">${opt(FORMATS, d.format)}</select></label>${deckKind(d.loc)}`,
         'Enregistrer',
       );
-    if (r)
-      apply(
-        { decks: { put: [{ ...d, name: r.name.trim() || d.name, format: r.format, loc: r.loc || null }] } },
-        'Deck enregistré',
-      );
+    if (!r) return;
+    const name = r.name.trim() || d.name,
+      { loc, add } = deckLoc(r, name);
+    apply(
+      { ...(add && { locations: { put: [add] } }), decks: { put: [{ ...d, name, format: r.format, loc }] } },
+      'Deck enregistré',
+    );
   },
   'd-del': async () => {
     const d = S.decks.get(deckId);
