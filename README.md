@@ -1,6 +1,8 @@
-# Collection Magic
+# Rosace
 
 Desktop app for Windows and macOS to manage a Magic: The Gathering collection exported from [ManaBox](https://manabox.app) or [Moxfield](https://moxfield.com): browse cards as images, find where each one is stored, build decks from what you own and explore statistics. The interface is in French.
+
+It used to be called Collection Magic: the data folder still carries that name.
 
 ## Install
 

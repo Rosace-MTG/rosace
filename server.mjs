@@ -14,7 +14,7 @@ try {
     lan: process.argv.includes('--lan'),
     version: JSON.parse(readFileSync(join(HERE, 'package.json'), 'utf8')).version,
   });
-  console.log(`Collection Magic: http://localhost:${server.port}`);
+  console.log(`Rosace: http://localhost:${server.port}`);
   for (const link of server.lanLinks()) console.log(`Local network:    ${link}`);
 } catch (e) {
   console.error(

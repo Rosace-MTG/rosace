@@ -1,6 +1,7 @@
-/* Collection Magic UI. Data lives in SQLite behind server.mjs; Scryfall provides images and card details. */
+/* Rosace UI. Data lives in SQLite behind server.mjs; Scryfall provides images and card details. */
 
 import { canBeCommander, canPair, cardProblems, legality, checkDeck } from './decks.js';
+import { band, colorShares, rose, strip } from './glass.js';
 import { findMissing, FORMATS as FILE_FORMATS, printingKey, readCollection, toManaBoxCSV } from './importers.js';
 import { compileSearch, flags } from './search.js';
 import {
@@ -189,11 +190,12 @@ pref.tilt ??= '1';
 pref.view ??= 'grid';
 pref.group ??= 'print';
 pref.img ??= 'card';
-pref.theme ??= '';
+/* Dark, unless another theme was chosen. */
+if (!['dark', 'light', 'auto'].includes(pref.theme)) pref.theme = 'dark';
 /* The menu keeps its labels when there is room for them, unless told otherwise. */
 const roomy = matchMedia('(min-width: 1180px)');
 const paintPrefs = () => {
-  document.documentElement.style.colorScheme = pref.theme || '';
+  document.documentElement.style.colorScheme = pref.theme === 'auto' ? 'light dark' : pref.theme;
   document.body.classList.toggle('narrow', pref.rail == null ? !roomy.matches : !!pref.rail);
 };
 paintPrefs();
@@ -906,7 +908,11 @@ const pip = k =>
 /* Text of a card, with its symbols. */
 const symbols = s => esc(s).replace(/\{([^}]{1,5})\}/g, (_, k) => pip(k));
 const manaBar = (act, on) =>
-  `<div class="mana" role="group" aria-label="Couleurs">${COLORS.map(([k, n]) => `<button data-act="${act}" data-k="${k}" aria-pressed="${on.includes(k)}" title="${n}" aria-label="${n}"><i class="pip" data-c="${k}"><svg aria-hidden="true"><use href="#i-m-${k}"/></svg></i></button>`).join('')}</div>`;
+  `<div class="mana" role="group" aria-label="Couleurs">${COLORS.map(([k, n]) => `<button data-act="${act}" data-k="${k}" aria-pressed="${on.includes(k)}" title="${n}" aria-label="${n}"><svg aria-hidden="true"><use href="#i-g-${k}"/></svg></button>`).join('')}</div>`;
+/* Top of a page: its title in front of a window tinted by the cards it is about. */
+const sharesOf = list => colorShares(list.filter(i => !isToken(i)).map(i => [card(i).ci, i.qty]));
+const head = (shares, seed, text, acts = '') =>
+  `<section class="head">${band(shares, seed)}<div class="plate">${text}</div>${acts ? `<div class="row">${acts}</div>` : ''}</section>`;
 const dots = l => l.map(x => pip(x)).join('');
 const pips = s =>
   String(s || '')
@@ -1023,12 +1029,17 @@ function pageCards(soft) {
     field = (text, html) => `<label>${text}${html}</label>`;
   const act = document.activeElement?.id === 'q' ? [$('#q').selectionStart, $('#q').selectionEnd] : null;
   $('#main').innerHTML = `
-  <section class="head">${l ? `<a class="back" href="#locations">${ico('back')}Emplacements</a>` : ''}<div class="headline"><div><h1>${l ? esc(l.name) : 'Ma collection'}</h1>
+  ${head(
+    sharesOf(all),
+    l?.id ?? 'cards',
+    `${l ? `<a class="back" href="#locations">${ico('back')}Emplacements</a>` : ''}<h1>${l ? esc(l.name) : 'Ma collection'}</h1>
     <p>${pl(
       sum(all, i => i.qty),
       'carte',
-    )} · ${E(sum(all, i => i.qty * price(i)))}${l?.note ? ` · <span class="note">${esc(l.note)}</span>` : ''}</p></div>
-    ${l ? `<div class="row"><button data-act="deck-from" data-id="${esc(l.id)}">${ico('deck')}En faire un deck</button><button data-act="edit-loc" data-id="${esc(l.id)}">${ico('edit')}Modifier</button></div>` : ''}</div></section>
+    )} · <b class="eur">${E(sum(all, i => i.qty * price(i)))}</b>${l?.note ? ` · <span class="note">${esc(l.note)}</span>` : ''}</p>`,
+    l &&
+      `<button data-act="deck-from" data-id="${esc(l.id)}">${ico('deck')}En faire un deck</button><button data-act="edit-loc" data-id="${esc(l.id)}">${ico('edit')}Modifier</button>`,
+  )}
   <section class="bar"><div class="tools">
     ${findBox('q', F.q, l ? `Chercher dans ${l.name}` : 'Nom, type, texte…', 'Rechercher une carte')}
     ${manaBar('color', F.col)}
@@ -1078,10 +1089,10 @@ function pageCards(soft) {
 /* First visit: the shortest way to a full collection comes first. */
 function empty() {
   $('#main').innerHTML =
-    `<section class="empty"><div class="fan" aria-hidden="true"><i></i><i></i><i></i></div><div><h1>Commençons par tes cartes</h1>
+    `<section class="empty"><div class="fan">${rose(colorShares([]))}</div><div><h1>Commençons par tes cartes</h1>
   <p>Tu les as déjà scannées avec ManaBox, ou listées sur Moxfield ? Exporte-les au format CSV et importe le fichier : les images, les prix et les emplacements se remplissent tout seuls.</p>
   <div class="row"><button class="hot" data-act="import">${ico('import')}Importer un fichier CSV</button><button data-act="add-card">${ico('plus')}Ajouter une carte</button></div>
-  <p class="sub">Tu as déjà utilisé Collection Magic ? <button class="lnk" data-act="restore">Restaurer une sauvegarde</button></p></div></section>`;
+  <p class="sub">Tu as déjà utilisé Rosace ou Collection Magic ? <button class="lnk" data-act="restore">Restaurer une sauvegarde</button></p></div></section>`;
 }
 
 /* ---------- Bulk actions ---------- */
@@ -1910,7 +1921,7 @@ function pageLocs() {
     create = `<button data-act="new-loc">${ico('plus')}Nouvel emplacement</button>`;
   document.title = 'Emplacements';
   $('#main').innerHTML =
-    `<section class="head"><div class="headline"><div><h1>Emplacements</h1><p>Où tes cartes sont rangées : classeurs, boîtes, decks montés</p></div>${S.locations.size ? `<div class="row">${create}</div>` : ''}</div></section>
+    `${head(sharesOf(items()), 'locations', '<h1>Emplacements</h1><p>Où tes cartes sont rangées : classeurs, boîtes, decks montés</p>', S.locations.size && create)}
   ${
     S.locations.size
       ? `<div class="boxes">${locs()
@@ -1921,7 +1932,7 @@ function pageLocs() {
                 .filter(i => mainType(i) !== 'Token')
                 .slice(0, 4),
               d = [...S.decks.values()].filter(x => x.loc === l.id);
-            return `<article class="box"><div class="peek" aria-hidden="true">${top.map(i => `<span class="face">${pic(i)}</span>`).join('')}</div><div class="front"><h2><a href="#location-${esc(l.id)}">${esc(l.name)}</a></h2><p>${pl(
+            return `<article class="box"><div class="peek" aria-hidden="true">${top.map(i => `<span class="face">${pic(i)}</span>`).join('')}</div><div class="front">${strip(sharesOf(it))}<h2><a href="#location-${esc(l.id)}">${esc(l.name)}</a></h2><p>${pl(
               sum(it, i => i.qty),
               'carte',
             )} · ${E(worth(it))}</p>${d.length ? `<p class="tag">${ico('deck')}${d.map(x => esc(x.name)).join(', ')}</p>` : ''}${l.note ? `<p class="note">${esc(l.note)}</p>` : ''}<button class="ghost" data-act="edit-loc" data-id="${esc(l.id)}" aria-label="Modifier ${esc(l.name)}" title="Modifier">${ico('edit')}</button></div></article>`;
@@ -2103,11 +2114,16 @@ const artK = c => {
 };
 const coverOf = d =>
   d.cards.find(c => c.z === 'cmd') || d.cards.find(c => typeOfCard(infoK(c.k)) !== 'Land') || d.cards[0];
+const mixOf = d => d.cards.map(c => [infoK(c.k)?.ci, c.q]);
 function pageDecks() {
   const create = `<button class="hot" data-act="new-deck">${ico('plus')}Nouveau deck</button>`;
   document.title = 'Decks';
-  $('#main').innerHTML =
-    `<section class="head"><div class="headline"><div><h1>Decks</h1><p>${S.decks.size ? pl(S.decks.size, 'deck') : 'Construits avec ce que tu possèdes'}</p></div>${S.decks.size ? `<div class="row">${create}</div>` : ''}</div></section>
+  $('#main').innerHTML = `${head(
+    colorShares([...S.decks.values()].flatMap(mixOf)),
+    'decks',
+    `<h1>Decks</h1><p>${S.decks.size ? pl(S.decks.size, 'deck') : 'Construits avec ce que tu possèdes'}</p>`,
+    S.decks.size && create,
+  )}
   ${
     S.decks.size
       ? `<div class="decks">${[...S.decks.values()]
@@ -2119,7 +2135,7 @@ function pageDecks() {
               cov = coverOf(d),
               art = cov && artK(cov),
               [tone, icon, text] = deckState(d, al, checkOf(d));
-            return `<a class="deck" href="#deck-${esc(d.id)}"><span class="art" data-c="${cov ? bucketC(infoK(cov.k)) : ''}">${art ? `<img src="${esc(art)}" alt="" loading="lazy">` : ''}<span class="ids">${dots(identity(d))}</span></span><span class="body"><b>${esc(d.name)}</b><small>${label(FORMATS, d.format)} · ${pl(deckSize(d), 'carte')} · ${d.loc ? esc(locName(d.loc)) : 'virtuel'}</small>${need ? `<span class="have"><progress max="${need}" value="${have}" aria-label="Cartes possédées"></progress><small>${N(have)} / ${N(need)} possédées</small></span>` : ''}<span class="state ${tone}">${ico(icon)}${text}</span></span></a>`;
+            return `<a class="deck" href="#deck-${esc(d.id)}"><span class="art" data-c="${cov ? bucketC(infoK(cov.k)) : ''}">${art ? `<img src="${esc(art)}" alt="" loading="lazy">` : ''}<span class="ids">${dots(identity(d))}</span></span>${strip(colorShares(mixOf(d)))}<span class="body"><b>${esc(d.name)}</b><small>${label(FORMATS, d.format)} · ${pl(deckSize(d), 'carte')} · ${d.loc ? esc(locName(d.loc)) : 'virtuel'}</small>${need ? `<span class="have"><progress max="${need}" value="${have}" aria-label="Cartes possédées"></progress><small>${N(have)} / ${N(need)} possédées</small></span>` : ''}<span class="state ${tone}">${ico(icon)}${text}</span></span></a>`;
           })
           .join('')}</div>`
       : blank(
@@ -3397,7 +3413,7 @@ function pageDeck(id) {
   <div class="row">${slim ? '' : `<button class="hot" data-act="tab" data-k="build">${ico('plus')}Ajouter des cartes</button>`}<button data-act="${d.loc ? 'd-unmount' : 'd-mount'}" title="${d.loc ? 'Rendre le deck virtuel et choisir où vont ses cartes' : 'Rassembler les cartes du deck dans un emplacement'}">${ico('box')}${d.loc ? 'Démonter' : 'Monter le deck'}</button>${menu(
     'Autres actions',
     `<button data-act="d-edit">${ico('edit')}Nom, format, rangement</button><button data-act="d-paste">${ico('paste')}Coller une liste</button><button data-act="d-copy">${ico('copy')}Copier la liste</button><hr><button class="danger" data-act="d-del">${ico('trash')}Supprimer le deck</button>`,
-  )}</div></section>
+  )}</div>${strip(colorShares(mixOf(d)))}</section>
   <div class="tabs" role="tablist" id="dtabs">${deckTabs(d, al)}</div><div id="dwarn">${deckWarnings(d, chk)}</div><div id="tab" style="--w:${+pref.dsize || 180}px">${body}</div>`;
   document.title = d.name;
   if (feed) startFeed(Math.max(keep, STEP));
@@ -3574,8 +3590,9 @@ function pageStats() {
   const fig = (v, l) => `<div><b>${v}</b><span>${l}</span></div>`;
   document.title = 'Statistiques';
   $('#main').innerHTML =
-    `<section class="lead"><h1>${half ? `La moitié de la valeur tient dans ${pl(half, 'carte')} sur ${N(total)}` : pl(total, 'carte')}</h1>
-  <div class="figs">${fig(E(val), 'valeur actuelle')}${fig(E(scan), 'valeur aux prix du scan')}${fig(N(names.size), 'noms différents')}${fig(N(sets.length), 'éditions, hors jetons')}${fig(N(extra), 'copies au-delà de 4, hors terrains de base')}</div></section>
+    `<section class="lead"><div><h1>${half ? `La moitié de la valeur tient dans ${pl(half, 'carte')} sur ${N(total)}` : pl(total, 'carte')}</h1>
+  <div class="figs">${fig(E(val), 'valeur actuelle')}${fig(E(scan), 'valeur aux prix du scan')}${fig(N(names.size), 'noms différents')}${fig(N(sets.length), 'éditions, hors jetons')}${fig(N(extra), 'copies au-delà de 4, hors terrains de base')}</div></div>
+  ${rose(sharesOf(all), (k, v) => `${label(COLORS, k)} : ${N(Math.round(v * 100))} %`)}</section>
   <section class="top"><h2>Tes cartes les plus chères</h2><div class="strip">${top.map(i => `<article class="card" data-i="${esc(i.id)}"><button class="face" data-act="card-i" aria-label="${esc(title(i))}">${pic(i)}</button><b class="nm">${E(price(i))}</b><small>${esc(locName(i.loc))}</small></article>`).join('')}</div></section>
   ${wait}<div class="panels">
   ${
@@ -3634,7 +3651,7 @@ async function readApp(first) {
     return;
   }
   drawUpdate();
-  if (first && APP.justUpdated) toast(`Collection Magic ${APP.version} est installée`);
+  if (first && APP.justUpdated) toast(`Rosace ${APP.version} est installée`);
 }
 const UPDATE_ERRORS = {
   signature: 'signature invalide, mise à jour refusée',
@@ -3668,9 +3685,9 @@ function settings() {
   <section class="set"><h3>Affichage</h3>
   <label>Thème<select data-p="theme">${opt(
     [
-      ['', 'Comme l’appareil'],
-      ['light', 'Clair'],
       ['dark', 'Sombre'],
+      ['light', 'Clair'],
+      ['auto', 'Comme l’appareil'],
     ],
     pref.theme,
   )}</select></label><label>Images des cartes<select data-p="img">${opt(
@@ -3698,7 +3715,7 @@ async function restore(file) {
   try {
     const j = JSON.parse(await file.text());
     if (j.app !== 'collection-magic' || !Array.isArray(j.items))
-      throw new Error('ce fichier n’est pas une sauvegarde de Collection Magic');
+      throw new Error('ce fichier n’est pas une sauvegarde de Rosace');
     if (
       !(await ask(
         'Restaurer cette sauvegarde ?',
@@ -3816,7 +3833,7 @@ function render(soft) {
   )
     return;
   if (soft && page === 'cards' && document.activeElement?.tagName === 'SELECT') return;
-  if (page === 'cards') document.title = S.locations.get(F.loc)?.name ?? 'Collection Magic';
+  if (page === 'cards') document.title = S.locations.get(F.loc)?.name ?? 'Rosace';
   if (page === 'cards') pageCards(true);
   else if (page === 'locations') pageLocs();
   else if (page === 'decks') pageDecks();
@@ -4455,7 +4472,7 @@ const ACT = {
   'copy-link': el => copy(el.dataset.l),
   backup: () =>
     download(
-      `collection-magic-${today()}.json`,
+      `rosace-${today()}.json`,
       JSON.stringify({
         app: 'collection-magic',
         date: new Date().toISOString(),
