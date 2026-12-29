@@ -1500,3 +1500,11 @@ summary {
   cursor: pointer;
   padding: 8px 0;
 }
+
+.syntax td {
+  padding: 5px 14px 5px 0;
+  vertical-align: top;
+}
+.syntax code {
+  white-space: nowrap;
+}

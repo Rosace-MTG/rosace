@@ -1,6 +1,7 @@
 /* Collection Magic UI. Data lives in SQLite behind server.mjs; Scryfall provides images and card details. */
 
 import { findMissing, FORMATS as FILE_FORMATS, printingKey, readCollection, toManaBoxCSV } from './importers.js';
+import { compileSearch, flags } from './search.js';
 
 /* ---------- Helpers ---------- */
 const $ = (s, r = document) => r.querySelector(s),
@@ -355,10 +356,15 @@ async function sf(path, body, gap = 550) {
     sfNext = Date.now() + 40000;
     return sf(path, body, gap);
   }
-  if (!r.ok) throw new Error('Scryfall répond ' + r.status);
+  if (!r.ok) {
+    const details = r.status === 400 ? (await r.json().catch(() => null))?.details : null;
+    throw Object.assign(new Error('Scryfall répond ' + r.status), { details });
+  }
   return r.json();
 }
 const num = v => (v == null ? null : +v);
+/* Raised when compact() keeps more data: cards saved by an older version are then fetched again. */
+const CARD_VERSION = 2;
 function compact(c) {
   const f = c.card_faces || [],
     u = c.image_uris || f[0]?.image_uris,
@@ -392,7 +398,21 @@ function compact(c) {
     eur: num(c.prices?.eur),
     eurf: num(c.prices?.eur_foil),
     eure: num(c.prices?.eur_etched),
+    usd: num(c.prices?.usd),
+    usdf: num(c.prices?.usd_foil ?? c.prices?.usd_etched),
     leg: Object.keys(c.legalities || {}).filter(k => c.legalities[k] === 'legal' || c.legalities[k] === 'restricted'),
+    ban: Object.keys(c.legalities || {}).filter(k => c.legalities[k] === 'banned'),
+    rst: Object.keys(c.legalities || {}).filter(k => c.legalities[k] === 'restricted'),
+    kw: c.keywords || [],
+    art: c.artist,
+    ft: join('flavor_text', '\n//\n'),
+    loy: c.loyalty ?? f.find(x => x.loyalty)?.loyalty,
+    pm: c.produced_mana,
+    fl: flags(c),
+    bd: c.border_color,
+    fr: c.frame,
+    fe: c.frame_effects,
+    wm: c.watermark ?? f[0]?.watermark,
     lay: c.layout,
     rk: c.edhrec_rank,
     pt: c.power != null ? c.power + '/' + c.toughness : f[0]?.power != null ? f[0].power + '/' + f[0].toughness : '',
@@ -400,6 +420,7 @@ function compact(c) {
     imb: f[1]?.image_uris?.normal,
     url: c.scryfall_uri,
     at: Date.now(),
+    v: CARD_VERSION,
   };
   if (c.lang !== 'en') o.tr = { [c.lang]: localized(c) };
   return o;
@@ -506,7 +527,7 @@ async function sync(prices = false) {
   };
   try {
     await resolvePrintings(show, refresh);
-    const known = c => c && !(prices && Date.now() - (c.at || 0) > 36e5);
+    const known = c => c?.v === CARD_VERSION && !(prices && Date.now() - (c.at || 0) > 36e5);
     const need = [
       ...new Set([...items().map(i => i.sid), ...(prices ? [...cards.keys()].filter(k => k !== '_sets') : [])]),
     ].filter(s => s && !known(cards.get(s)));
@@ -519,7 +540,7 @@ async function sync(prices = false) {
         ids.map(id => {
           const o = cards.get(id),
             c = got.get(id);
-          return c ? { ...c, tr: { ...o?.tr, ...c.tr } } : o ? { ...o, at: Date.now() } : { id, nf: 1, at: Date.now() };
+          return c ? { ...c, tr: { ...o?.tr, ...c.tr } } : { ...(o ?? { id, nf: 1 }), at: Date.now(), v: CARD_VERSION };
         }),
       );
       refresh();
@@ -683,10 +704,62 @@ function byRule(list, r) {
   return out;
 }
 
+/* ---------- Search ---------- */
+/* What the search syntax sees of a card in the collection. */
+function searchView(i) {
+  const c = card(i),
+    t = tr(i);
+  let name, words;
+  const v = {
+    c,
+    names: [c.n || i.name, t?.n],
+    types: [c.t, t?.t],
+    texts: [c.x, t?.x],
+    set: [i.setc, i.setn],
+    num: i.num,
+    lang: i.lang,
+    foil: i.foil,
+    rarity: i.rarity || c.r,
+    eur: price(i),
+    token: isToken(i),
+    nameText: () => (name ??= norm(i.name + ' ' + (t?.n || ''))),
+    words: () => (words ??= v.nameText() + ' ' + norm([t?.t, c.t, i.setn, i.setc, t?.x, c.x].join(' '))),
+  };
+  return v;
+}
+const compile = q => compileSearch(q, { setDate: code => SETS.d?.[code]?.[1] });
+const searchNotes = s =>
+  s.notes.length
+    ? `<p class="sub notes">${s.notes.map(n => `« ${esc(n.term)} » est ignoré : ${n.kind === 'remote' ? 'ce critère n’existe que sur Scryfall, pas dans ta collection' : 'valeur non reconnue'}.`).join('<br>')}</p>`
+    : '';
+const SYNTAX = [
+  ['t:goblin', 'Type, en anglais ou dans la langue de la carte. Aussi t:"créature légendaire"'],
+  ['o:"draw a card"', 'Texte de la carte. ~ remplace son nom'],
+  ['kw:flying', 'Capacité à mot-clé, en anglais'],
+  ['c:rg', 'Contient ces couleurs. c=rg pour exactement ces couleurs, c:m multicolore, c:c incolore'],
+  ['id<=esper', 'Identité de couleur, pour un commandant'],
+  ['mv<=2', 'Valeur de mana. Même principe avec pow, tou, loy, eur, usd, year'],
+  ['m:2ww', 'Coût de mana'],
+  ['r>=rare', 'Rareté : common, uncommon, rare, mythic'],
+  ['s:dom', 'Édition, par son code. cn:190 pour le numéro'],
+  ['f:commander', 'Autorisée dans un format. Aussi banned:legacy'],
+  ['is:commander', 'Aussi is:foil, is:permanent, is:reserved, is:gamechanger, is:dfc…'],
+  ['a:"rebecca guay"', 'Artiste. ft: pour le texte d’ambiance'],
+  ['lang:fr', 'Langue'],
+  ['!"Lightning Bolt"', 'Nom exact'],
+  ['-t:land', 'Le signe moins exclut'],
+  ['(t:elf or t:goblin) mv<3', 'or et les parenthèses combinent les critères'],
+];
+const syntaxTable = () =>
+  `<table class="syntax"><tbody>${SYNTAX.map(([k, l]) => `<tr><td><code>${esc(k)}</code></td><td>${esc(l)}</td></tr>`).join('')}</tbody></table>
+  <p class="sub">C’est la <a href="https://scryfall.com/docs/syntax" target="_blank" rel="noopener noreferrer">syntaxe de Scryfall</a>. Des mots simples fonctionnent toujours.</p>`;
+const SYNTAX_BTN = '<button data-act="syntax">Syntaxe</button>',
+  SYNTAX_MORE = () => `<details><summary>Syntaxe de recherche avancée</summary>${syntaxTable()}</details>`;
+
 /* ---------- Cards page ---------- */
 function filtered() {
-  const words = norm(F.q).split(/\s+/).filter(Boolean);
-  const out = [];
+  const search = compile(F.q),
+    out = [];
   for (const i of S.items.values()) {
     if (F.loc && i.loc !== F.loc) continue;
     if (F.rar && i.rarity !== F.rar) continue;
@@ -699,13 +772,10 @@ function filtered() {
     )
       continue;
     if (F.col.length && !F.col.includes(bucket(i))) continue;
-    if (words.length) {
-      const c = card(i),
-        t = tr(i),
-        name = norm(i.name + ' ' + (t?.n || ''));
-      const hay = name + ' ' + norm([t?.t, c.t, i.setn, i.setc, t?.x, c.x].join(' '));
-      if (!words.every(w => hay.includes(w))) continue;
-      i._hit = words.every(w => name.includes(w)) ? 0 : 1;
+    if (F.q.trim()) {
+      const v = searchView(i);
+      if (!search.test(v)) continue;
+      i._hit = search.inName(v) ? 0 : 1;
     } else i._hit = 0;
     out.push(i);
   }
@@ -834,9 +904,9 @@ function pageCards(soft) {
     </div>`;
   $('#main').innerHTML = `
   <section class="bar"><div class="row">
-    <input id="q" type="search" placeholder="Nom français ou anglais, type, texte" value="${esc(F.q)}" aria-label="Rechercher une carte" autocomplete="off">
+    <input id="q" type="search" placeholder="Nom, type, texte, ou syntaxe Scryfall : t:elf mv<=2" value="${esc(F.q)}" aria-label="Rechercher une carte" autocomplete="off">
     <select id="f-loc" data-f="loc" aria-label="Emplacement">${locOpts(F.loc, [['', 'Tous les emplacements']])}</select>
-    <button data-act="filters" class="only-s">Filtres${nFilters() ? ` (${nFilters()})` : ''}</button></div>${filt}</section>
+    ${SYNTAX_BTN}<button data-act="filters" class="only-s">Filtres${nFilters() ? ` (${nFilters()})` : ''}</button></div>${searchNotes(compile(F.q))}${filt}</section>
   <section class="head"><h1>${l ? esc(l.name) : 'Toutes les cartes'}</h1><p>${pl(q, 'carte')}, ${pl(groups.length, pref.group === 'name' ? 'nom différent' : 'édition différente', pref.group === 'name' ? 'noms différents' : 'éditions différentes')}, ${E(v)}</p>
     <div class="row">${l ? `<button data-act="edit-loc" data-id="${esc(l.id)}">Gérer</button><button data-act="deck-from" data-id="${esc(l.id)}">En faire un deck</button>` : ''}
     <button data-act="selmode" aria-pressed="${selMode}">Sélectionner</button>
@@ -1065,12 +1135,57 @@ function addDlg() {
   dlgRender = null;
   found = [];
   openDlg(
-    `<h2>Ajouter une carte</h2><form id="find" class="row"><input id="find-q" type="search" placeholder="Nom français ou anglais" aria-label="Nom de la carte" required><button class="hot">Chercher</button></form>
+    `<h2>Ajouter une carte</h2><form id="find" class="row"><input id="find-q" type="search" placeholder="Nom français ou anglais, ou syntaxe Scryfall" aria-label="Nom de la carte" required><button class="hot">Chercher</button></form>
   <div class="row opts"><label>Emplacement<select id="a-loc">${locOpts(pref.aloc, locs().length ? [] : [['+', 'Ma collection']])}</select></label><label>Nombre<input id="a-qty" type="number" min="1" max="999" value="1"></label><label>Langue<select id="a-lang">${opt(LANGS, pref.alang || 'fr')}</select></label><label>Finition<select id="a-foil">${opt(FOILS, 'normal')}</select></label><label>État<select id="a-cond">${opt(CONDS, 'near_mint')}</select></label></div>
-  <div id="res"><p class="sub">Choisis l’édition dans les résultats pour l’ajouter.</p></div>`,
+  ${SYNTAX_MORE()}<div id="res"><p class="sub">Choisis l’édition dans les résultats pour l’ajouter.</p></div>`,
     'wide',
   );
   $('#find-q').focus();
+}
+/* Searches all of Magic on Scryfall. The search syntax is passed on as is, so all of it works here. */
+async function searchScryfall(q, unique) {
+  const r = await sf(
+    `/cards/search?q=${encodeURIComponent(q)}&unique=${unique}&order=${unique === 'prints' ? 'released' : 'name'}`,
+  );
+  return { list: (r?.data || []).map(compact), total: r?.total_cards || 0, warnings: r?.warnings || [] };
+}
+const resultNotes = r =>
+  [
+    ...r.warnings.map(w => `Scryfall : ${w}`),
+    ...(r.total > r.list.length
+      ? [`${N(r.list.length)} premiers résultats sur ${N(r.total)}. Ajoute un critère pour affiner.`]
+      : []),
+  ]
+    .map(x => `<p class="sub">${esc(x)}</p>`)
+    .join('');
+const searchError = e =>
+  e.details
+    ? `<p>Scryfall n’a pas compris cette recherche : ${esc(e.details)}</p>`
+    : '<p>Scryfall est injoignable pour le moment. Réessaie dans un instant.</p>';
+/* Deck search with the syntax: shows the results, owned or not, instead of guessing which card is meant. */
+async function deckSearchDlg(q) {
+  const id = deckId,
+    head = `<h2>Ajouter au deck</h2><p class="sub">${esc(q)}</p>`;
+  dlgRender = null;
+  openDlg(head + '<div id="d-res"><p>Recherche…</p></div>', 'wide');
+  const box = $('#d-res');
+  let html;
+  try {
+    const r = await searchScryfall(q, 'cards');
+    if (box.isConnected) found = r.list;
+    html = r.list.length
+      ? resultNotes(r) +
+        `<div class="grid small">${r.list
+          .map((c, n) => {
+            const own = sum(ownedK(frontKey(c.n)), i => i.qty);
+            return `<article class="card"><button class="face" data-act="d-add-it" data-n="${n}" data-id="${esc(id)}" aria-label="Ajouter ${esc(c.n)}"><span class="ph" data-c="${bucketC(c)}"><b>${esc(c.n)}</b></span>${c.img ? `<img src="${esc(c.img)}" alt="" loading="lazy">` : ''}</button><b class="nm">${esc(c.n)}</b><small>${own ? `${N(own)} dans la collection` : 'Pas dans la collection'}</small></article>`;
+          })
+          .join('')}</div>`
+      : '<p>Aucune carte trouvée.</p>';
+  } catch (e) {
+    html = searchError(e);
+  }
+  box.innerHTML = html;
 }
 async function findCards(q, unique = 'prints') {
   const clean = q.replace(/["\\]/g, ' ').trim(),
@@ -1767,7 +1882,8 @@ function buildTile(g) {
 }
 let bGroups = [];
 function buildList(d) {
-  const w = norm(B.q).split(/\s+/).filter(Boolean),
+  const search = compile(B.q),
+    first = new Set(),
     id = identity(d),
     lim = B.id && d.cards.some(c => c.z === 'cmd');
   let g = [
@@ -1777,15 +1893,17 @@ function buildList(d) {
     ),
   ].map(([key, it]) => ({ key, items: it, qty: sum(it, i => i.qty), rep: it[0] }));
   g = g.filter(x => {
+    if (B.q.trim()) {
+      const hit = x.items.map(i => [i, searchView(i)]).find(([, v]) => search.test(v));
+      if (!hit) return false;
+      x.rep = hit[0];
+      if (search.inName(hit[1])) first.add(x);
+    }
     const i = x.rep,
       c = card(i);
     if (B.type && mainType(i) !== B.type) return false;
     if (B.col.length && !B.col.includes(bucket(i))) return false;
     if (lim && (c.ci || []).some(y => !id.includes(y))) return false;
-    if (w.length) {
-      const h = norm([i.name, title(i), tr(i)?.t, c.t, tr(i)?.x, c.x].join(' '));
-      return w.every(y => h.includes(y));
-    }
     return true;
   });
   const s = {
@@ -1794,7 +1912,7 @@ function buildList(d) {
     price: (a, b) => price(b.rep) - price(a.rep),
     rank: (a, b) => (card(a.rep).rk ?? 1e9) - (card(b.rep).rk ?? 1e9),
   }[B.sort];
-  const hit = x => (w.length && !w.every(y => norm(x.rep.name + ' ' + title(x.rep)).includes(y)) ? 1 : 0);
+  const hit = x => (first.has(x) ? 0 : 1);
   return (bGroups = g.sort((a, b) => hit(a) - hit(b) || s(a, b) || cmp(title(a.rep), title(b.rep))));
 }
 const bCount = d => {
@@ -1823,7 +1941,7 @@ function tabBuild(d) {
     cmd = d.cards.some(c => c.z === 'cmd');
   feed = { list: g, tpl: buildTile };
   return `<div class="bcount" id="bcount">${bCount(d)}</div>
-  <div class="filters"><input id="b-q" type="search" placeholder="Chercher dans ta collection" value="${esc(B.q)}" aria-label="Chercher dans ta collection" autocomplete="off">
+  <div class="filters"><input id="b-q" type="search" placeholder="Chercher dans ta collection, ex. t:elf mv<=2" value="${esc(B.q)}" aria-label="Chercher dans ta collection" autocomplete="off">${SYNTAX_BTN}
   <div class="chips" role="group" aria-label="Couleurs">${COLORS.map(([k, n]) => `<button data-act="b-col" data-k="${k}" aria-pressed="${B.col.includes(k)}"><i class="dot" data-c="${k}"></i>${n}</button>`).join('')}</div>
   <select id="b-type" data-b-f="type" aria-label="Type">${opt([['', 'Tous les types'], ...TYPES.slice(1)], B.type)}</select><select id="b-loc" data-b-f="loc" aria-label="Emplacement">${locOpts(B.loc, [['', 'Tous les emplacements']])}</select>
   <select id="b-sort" data-b-f="sort" aria-label="Trier">${opt(
@@ -1836,7 +1954,7 @@ function tabBuild(d) {
     B.sort,
   )}</select>
   ${cmd ? `<button data-act="b-id" aria-pressed="${B.id}">Couleurs du commandant seulement</button>` : ''}</div>
-  <p class="sub">${pl(g.length, 'carte différente', 'cartes différentes')}. ${isPic() ? 'Touche une image pour la mettre dans le deck ou l’en retirer, son nom pour la voir en grand.' : 'Coche une carte pour la mettre dans le deck.'}</p>
+  ${searchNotes(compile(B.q))}<p class="sub">${pl(g.length, 'carte différente', 'cartes différentes')}. ${isPic() ? 'Touche une image pour la mettre dans le deck ou l’en retirer, son nom pour la voir en grand.' : 'Coche une carte pour la mettre dans le deck.'}</p>
   ${g.length ? `<div class="${isPic() ? 'grid dg' : 'lines'} build picking" id="list"></div>` : '<p class="none">Aucune carte de ta collection ne correspond.</p>'}<div id="end"></div>`;
 }
 function setBuild(el, f) {
@@ -1987,7 +2105,7 @@ function pageDeck(id) {
                   true,
                 )}</div></section>`
               : '<p class="none">Ajoute des cartes pour voir la courbe et la répartition.</p>'
-            : `<form id="d-add" class="row"><input id="d-q" type="search" list="own" placeholder="Ajouter une carte par son nom" aria-label="Ajouter une carte" autocomplete="off"><datalist id="own"></datalist><button>Ajouter</button></form>${leg.length ? `<p class="row">Commandant possible : ${leg.map(c => `<button data-act="set-cmd" data-k="${esc(c.k)}">${esc(nameK(c))}</button>`).join('')}</p>` : ''}${deckCards(d, al)}`;
+            : `<form id="d-add" class="row"><input id="d-q" type="search" list="own" placeholder="Ajouter une carte par son nom, ou chercher : t:elf id<=g" aria-label="Ajouter une carte" autocomplete="off"><datalist id="own"></datalist><button>Ajouter</button><button type="button" data-act="syntax">Syntaxe</button></form>${leg.length ? `<p class="row">Commandant possible : ${leg.map(c => `<button data-act="set-cmd" data-k="${esc(c.k)}">${esc(nameK(c))}</button>`).join('')}</p>` : ''}${deckCards(d, al)}`;
   $('#main').innerHTML =
     `<section class="dhead">${cov ? `<div class="cov card${hero && sel.has(cid(cov)) ? ' on' : ''}" ${hero ? `data-g="${esc(cid(cov))}" ` : ''}data-k="${esc(cov.k)}"><button class="face" data-act="d-card" aria-label="${esc(nameK(cov))}">${cface(al, cov)}</button>${hero ? ck(cid(cov), nameK(cov)) : ''}</div>` : ''}<div class="head"><a class="back" href="#decks">Decks</a><h1>${esc(d.name)}</h1><p id="dsum">${deckLine(d)}</p>
   <div class="row"><button data-act="d-edit">Réglages du deck</button><button data-act="d-paste">Coller une liste</button><button data-act="d-copy">Copier la liste</button><button class="danger" data-act="d-del">Supprimer</button></div></div></section>${W.length && d.cards.length ? `<ul class="warn">${W.map(x => `<li>${esc(x)}</li>`).join('')}</ul>` : ''}
@@ -2392,6 +2510,26 @@ const ACT = {
   },
   settings,
   'add-card': addDlg,
+  syntax: () => {
+    dlgRender = null;
+    openDlg(`<h2>Recherche avancée</h2>${syntaxTable()}`, 'wide');
+  },
+  'd-add-it': async el => {
+    const c = found[+el.dataset.n],
+      o = S.decks.get(el.dataset.id);
+    if (!c || !o) return;
+    try {
+      await store([cards.get(c.id) ? { ...c, tr: { ...cards.get(c.id).tr, ...c.tr } } : c]);
+    } catch (e) {
+      return toast('Non enregistré : ' + e.message);
+    }
+    const now = S.decks.get(o.id),
+      k = frontKey(c.n),
+      cs = now.cards.map(x => ({ ...x })),
+      x = cs.find(x => x.k === k && x.z === 'main');
+    x ? x.q++ : cs.push({ k, n: c.n, q: 1, z: 'main' });
+    apply({ decks: { put: [{ ...now, cards: cs }] } }, `${c.n} ajoutée au deck`);
+  },
   card: (el, e) => {
     if (selMode || sel.size) return pickUnit(el, e);
     cardDlg(groups.find(g => g.key === el.closest('[data-g]').dataset.g).rep);
@@ -2892,18 +3030,23 @@ document.addEventListener('submit', async e => {
     const box = $('#res');
     box.innerHTML = '<p>Recherche…</p>';
     try {
-      found = await findCards($('#find-q').value);
+      const q = $('#find-q').value,
+        r = compile(q).advanced
+          ? await searchScryfall(q, 'prints')
+          : { list: await findCards(q), total: 0, warnings: [] };
+      found = r.list;
       box.innerHTML = found.length
-        ? `<div class="grid small">${found.map((c, n) => `<article class="card"><button class="face" data-act="add-it" data-n="${n}" aria-label="Ajouter ${esc(c.n)}, ${esc(c.sn)}"><span class="ph" data-c="${bucketC(c)}"><b>${esc(c.n)}</b></span>${c.img ? `<img src="${esc(c.img)}" alt="" loading="lazy">` : ''}</button><b class="nm">${esc(c.sn)}</b><small>n° ${esc(c.num)}${c.eur != null ? ', ' + E(c.eur) : ''}</small></article>`).join('')}</div>`
+        ? `${resultNotes(r)}<div class="grid small">${found.map((c, n) => `<article class="card"><button class="face" data-act="add-it" data-n="${n}" aria-label="Ajouter ${esc(c.n)}, ${esc(c.sn)}"><span class="ph" data-c="${bucketC(c)}"><b>${esc(c.n)}</b></span>${c.img ? `<img src="${esc(c.img)}" alt="" loading="lazy">` : ''}</button><b class="nm">${esc(c.sn)}</b><small>n° ${esc(c.num)}${c.eur != null ? ', ' + E(c.eur) : ''}</small></article>`).join('')}</div>`
         : '<p>Aucune carte trouvée. Vérifie l’orthographe ou essaie le nom anglais.</p>';
-    } catch {
-      box.innerHTML = '<p>Scryfall est injoignable pour le moment. Réessaie dans un instant.</p>';
+    } catch (e) {
+      box.innerHTML = searchError(e);
     }
   }
   if (e.target.id === 'd-add') {
     e.preventDefault();
     const q = $('#d-q').value.trim();
     if (!q) return;
+    if (compile(q).advanced) return deckSearchDlg(q);
     const o = S.decks.get(deckId),
       d = { ...o, cards: o.cards.map(c => ({ ...c })) };
     let lost = await mergeList(d, '1 ' + q.replace(/^\d+\s*x?\s+/, ''));
