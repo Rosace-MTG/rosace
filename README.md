@@ -73,7 +73,7 @@ The repository must be **public**: the app reads releases without a GitHub accou
     npm version minor          # or patch, or major: creates the commit and the tag
     git push --follow-tags
 
-GitHub Actions runs the tests, builds the installers, signs the update and publishes the release. Installed apps see it on startup, then every six hours.
+GitHub Actions runs the tests, builds the installers, signs the update and publishes the release. The macOS installer is added to the release when it is ready: if GitHub had no macOS runner available, open the run in the Actions tab and choose "Re-run failed jobs". Installed apps see it on startup, then every six hours.
 
 ## How updates work
 
