@@ -1,6 +1,15 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { findThemes, firstView, nameQueries, score, suggestible } from '../app/public/suggest.js';
+import {
+  findThemes,
+  firstView,
+  linkCards,
+  missingPieces,
+  nameQueries,
+  pickSeeds,
+  score,
+  suggestible,
+} from '../app/public/suggest.js';
 
 const creature = (type, x = '') => ({ n: 'x', t: `Creature — ${type}`, x }),
   many = (n, c) => Array.from({ length: n }, () => c),
@@ -46,10 +55,61 @@ test('only proposes cards that the deck may play', () => {
   assert.equal(ok({ leg: undefined }), false);
   assert.equal(ok({ ci: undefined }), false);
   assert.equal(ok({ ci: ['G'] }, 'commander', []), false); // Colorless commander
-  assert.equal(ok({}, 'commander', null), false); // Colors not known yet
-  assert.equal(ok({ ci: ['G'] }, 'modern', null), true);
+  assert.equal(ok({ ci: ['G'] }, 'commander', null), true); // Any color
+  assert.equal(ok({ ci: ['G'] }, 'modern', ['U']), false);
   assert.equal(ok({ ci: ['G'], leg: [] }, 'casual', null), true);
   assert.equal(ok({ t: 'Basic Land — Island' }), false);
+});
+test('proposes the others when asked to', () => {
+  assert.equal(suggestible({ ...legal, ci: ['G'], leg: [], ban: ['commander'] }, 'commander', ['U'], false), true);
+  assert.equal(suggestible({ ...legal, t: 'Basic Land — Island' }, 'commander', ['U'], false), false);
+});
+test('picks the cards that say most about a deck', () => {
+  const elf = { n: 'Elf', t: 'Creature — Elf', x: '', rk: 4000 },
+    list = [{ n: 'Sol Ring', rk: 1 }, { n: 'Rare', rk: 9000 }, { n: 'Known', rk: 500 }, elf],
+    themes = [{ test: c => /Elf/.test(c.t) }];
+  assert.deepEqual(
+    pickSeeds(list, themes).map(c => c.n),
+    ['Elf', 'Known', 'Rare'],
+  );
+  assert.deepEqual(
+    pickSeeds([list[0]], []).map(c => c.n),
+    ['Sol Ring'],
+  );
+});
+test('links cards played together more than by chance', () => {
+  const links = linkCards([
+    {
+      seed: 'A',
+      cards: [
+        { n: 'Sol Ring', rate: 0.9, lift: 1 },
+        { n: 'Both', rate: 0.4, lift: 4 },
+      ],
+    },
+    {
+      seed: 'B',
+      cards: [
+        { n: 'Both', rate: 0.5, lift: 8 },
+        { n: 'One', rate: 0.5, lift: 8 },
+      ],
+    },
+  ]);
+  assert.deepEqual([...links.keys()], ['Both', 'One']);
+  assert.deepEqual(links.get('Both').seeds, ['B', 'A']);
+  assert.ok(links.get('Both').value > links.get('One').value);
+});
+test('finds the card that completes a combo', () => {
+  const combo = (id, cards, pop = 1, leads = []) => ({ id, cards, pop, leads }),
+    has = n => ['A', 'B'].includes(n),
+    list = [combo(1, ['A', 'X']), combo(2, ['A', 'B', 'X'], 9), combo(3, ['A', 'X', 'Y']), combo(4, ['A', 'B'])];
+  const found = missingPieces(list, has, []);
+  assert.deepEqual(
+    [...found].map(([n, l]) => [n, l.map(c => c.id)]),
+    [['X', [2, 1]]],
+  );
+  const led = [combo(5, ['A', 'Z'], 1, ['Z'])];
+  assert.equal(missingPieces(led, has, ['A']).size, 0);
+  assert.equal(missingPieces(led, has, []).size, 1);
 });
 test('leaves out lands that fetch other colors', () => {
   const delta = { ...legal, t: 'Land', x: 'Search your library for an Island or Swamp card.' };
@@ -64,13 +124,17 @@ test('ranks what is played with the commander first', () => {
   assert.ok(rare > staple && staple > score({ rk: 500 }) && score({ rk: 500 }) > score({}));
   assert.ok(score({}, { rate: 0.4, syn: 0.3 }) > score({}, { rate: 0.5, syn: -0.2 }));
 });
-test('starts with what the deck lacks most', () => {
+test('starts with what helps most', () => {
   const roles = [
-    { k: 'land', n: 36, goal: 37 },
-    { k: 'draw', n: 3, goal: 10 },
-  ];
-  assert.equal(firstView({ roles, themes: [], usual: true, size: 100 }), 'draw');
-  assert.equal(firstView({ roles, themes: [], usual: true, size: 5 }), 'usual');
-  assert.equal(firstView({ roles: [], themes: [{ k: 'Elf' }], usual: false, size: 60 }), 'theme:Elf');
-  assert.equal(firstView({ roles: [], themes: [], usual: false, size: 60 }), null);
+      { k: 'land', n: 36, goal: 37 },
+      { k: 'draw', n: 3, goal: 10 },
+    ],
+    base = { roles, themes: [], usual: true, together: true, size: 100, spells: 60 };
+  assert.equal(firstView(base), 'draw');
+  assert.equal(firstView({ ...base, size: 20, spells: 8 }), 'together');
+  assert.equal(firstView({ ...base, size: 2, spells: 1 }), 'usual');
+  assert.equal(firstView({ ...base, size: 2, spells: 2, usual: false }), 'together');
+  const alone = { roles: [], themes: [], usual: false, together: false, size: 60, spells: 20 };
+  assert.equal(firstView({ ...alone, themes: [{ k: 'Elf' }] }), 'theme:Elf');
+  assert.equal(firstView(alone), null);
 });

@@ -41,7 +41,11 @@ The "Suggestions" view of the Build tab (`app/public/suggest.js`) says what a de
 
 - Roles (ramp, card advantage, removal…) come from the [Tagger](https://tagger.scryfall.com) tags on Scryfall. Commander only.
 - Themes, creature types or mechanics that keep coming back, are found in the text of the cards.
-- Cards usually played with a commander come from EDHREC (`app/edhrec.mjs`). It has no official API, so this may break: suggestions then rely on Scryfall alone. Only the name of the commander is sent, and it can be turned off.
+- Cards usually played with the commander, or with the cards already chosen, come from EDHREC (`app/edhrec.mjs`). It has no official API, so this may break: suggestions then rely on Scryfall alone. The name of the commander and of ten cards at most are sent, and it can be turned off.
+- Combos that lack a single card come from [Commander Spellbook](https://commanderspellbook.com) (`app/spellbook.mjs`). The decklist is sent when the "Combos" view is opened.
+- The details of a card end with the cards often played with it and its combos. Opening them sends the name of this card to both sites.
+
+Without a commander, suggestions follow the colors of the cards chosen so far. Cards that are not legal in the deck can be shown too, with the reason in red.
 
 ## Data
 

@@ -141,24 +141,68 @@ const landFits = (c, identity) =>
   !identity ||
   Object.entries(BASICS).every(([t, color]) => identity.includes(color) || !new RegExp(`\\b${t}\\b`).test(c.x || ''));
 
-/* Whether a card may be proposed for a deck. When its legality or the colors of the commander are unknown, it may not. */
-export function suggestible(c, format, identity) {
+/* Whether a card may be proposed for a deck that plays these colors (null: any). legal: only what the rules allow,
+   so not a card whose legality is unknown. */
+export function suggestible(c, format, colors, legal = true) {
   if (!c?.t || /\bBasic\b/.test(front(c))) return false;
-  if (format === 'casual') return true;
-  if (!c.leg?.includes(format) || (format === 'commander' && !(identity && c.ci))) return false;
-  const colors = format === 'commander' ? identity : null;
+  if (!legal || format === 'casual') return true;
+  if (!c.leg?.includes(format) || (colors && !c.ci)) return false;
   return !cardProblems(c, format, '', colors).length && landFits(c, colors);
 }
 
-/* Higher is better. played: what EDHREC says of this card with this commander, if anything. */
-export const score = (c, played) =>
-  played ? 0.4 + played.rate + Math.max(0, played.syn) : c.rk ? Math.max(0, 0.35 * (1 - Math.log10(c.rk) / 4.5)) : 0;
+/* The cards that say most about a deck, to look for what goes with them: those of its themes first, then the most
+   played ones, whose figures are safer, but not the staples that go in every deck. */
+export function pickSeeds(cards, themes, max = 10) {
+  const fits = c => themes.filter(t => t.test(c)).length,
+    own = cards.filter(c => (c.rk ?? 1e9) > 150);
+  return [...(own.length ? own : cards)]
+    .map(c => [c, fits(c)])
+    .sort((a, b) => b[1] - a[1] || (a[0].rk ?? 1e9) - (b[0].rk ?? 1e9))
+    .slice(0, max)
+    .map(x => x[0]);
+}
+/* Cards often played with those of the deck, and more than by chance.
+   pages: [{ seed, cards: [{ n, rate, lift }] }] → Map name → { value, seeds: closest first } */
+export function linkCards(pages) {
+  const out = new Map();
+  for (const { seed, cards } of pages)
+    for (const c of cards) {
+      const s = c.rate * Math.min(1, Math.max(0, Math.log2(c.lift || 1) / 3));
+      if (s < 0.02) continue;
+      const e = out.get(c.n) ?? out.set(c.n, { value: 0, seeds: [] }).get(c.n);
+      e.value += s / pages.length;
+      e.seeds.push([seed, s]);
+    }
+  for (const e of out.values()) e.seeds = e.seeds.sort((a, b) => b[1] - a[1]).map(x => x[0]);
+  return out;
+}
 
-/* Where to start: the commander's usual cards while the deck is taking shape, then what it lacks most. */
-export function firstView({ roles, themes, usual, size }) {
-  if (usual && size < 40) return 'usual';
+/* Combos that lack exactly one card. has: name → whether the deck holds it. → Map missing card → combos, best first */
+export function missingPieces(combos, has, commanders) {
+  const out = new Map();
+  for (const c of combos) {
+    const lack = c.cards.filter(n => !has(n));
+    if (lack.length !== 1) continue;
+    // Some pieces only work as the commander.
+    if (commanders.length && c.leads.some(n => !commanders.includes(n))) continue;
+    (out.get(lack[0]) ?? out.set(lack[0], []).get(lack[0])).push(c);
+  }
+  for (const l of out.values()) l.sort((a, b) => b.pop - a.pop);
+  return out;
+}
+
+/* Higher is better. played: what EDHREC says of this card with this commander, link: with the cards of the deck. */
+export const score = (c, played, link = 0) =>
+  2 * link +
+  (played ? 0.4 + played.rate + Math.max(0, played.syn) : c.rk ? Math.max(0, 0.35 * (1 - Math.log10(c.rk) / 4.5)) : 0);
+
+/* Where to start: what goes with the cards already chosen while the deck is taking shape, then what it lacks most.
+   usual, together: whether EDHREC knows the commander, the cards. spells: cards chosen, lands aside. */
+export function firstView({ roles, themes, usual, together, size, spells }) {
+  const known = (together && spells >= 5 && 'together') || (usual && 'usual') || (together && 'together');
+  if (known && size < 40) return known;
   const lack = r => (r.goal ? (r.goal - r.n) / r.goal : 0),
     worst = [...roles].sort((a, b) => lack(b) - lack(a))[0];
   if (worst && lack(worst) > 0) return worst.k;
-  return usual ? 'usual' : themes[0] ? 'theme:' + themes[0].k : (roles[0]?.k ?? null);
+  return known || (themes[0] ? 'theme:' + themes[0].k : (roles[0]?.k ?? null));
 }

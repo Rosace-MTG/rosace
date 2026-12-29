@@ -6,7 +6,8 @@ import { randomBytes, timingSafeEqual } from 'node:crypto';
 import { existsSync, mkdirSync, readFileSync, readdirSync, unlinkSync, writeFileSync } from 'node:fs';
 import { networkInterfaces, hostname } from 'node:os';
 import { join } from 'node:path';
-import { commanderPage } from './edhrec.mjs';
+import { cardPages, commanderPage } from './edhrec.mjs';
+import { cardCombos, findCombos } from './spellbook.mjs';
 
 const HERE = import.meta.dirname;
 const MAX_BODY = 30 * 1024 * 1024;
@@ -200,6 +201,12 @@ export async function startServer({
     });
     res.end(type === 'application/json' ? JSON.stringify(body) : body);
   }
+  /* Answers with what another site says, or with an error if it cannot be reached. */
+  const relay = (res, answer) =>
+    answer.then(
+      data => send(res, 200, data),
+      e => send(res, 502, { error: e.message }),
+    );
   async function readBody(req) {
     let size = 0;
     const chunks = [];
@@ -245,9 +252,10 @@ export async function startServer({
         if (path === '/api/state') return send(res, 200, db.state());
         if (path === '/api/cards') return send(res, 200, db.cards());
         if (path === '/api/app') return send(res, 200, appInfo(local));
+        if (path === '/api/combos') return relay(res, cardCombos(url.searchParams.get('card') ?? ''));
         if (path === '/api/edhrec') {
-          const page = await commanderPage(url.searchParams.getAll('commander')).catch(e => e);
-          return page instanceof Error ? send(res, 502, { error: page.message }) : send(res, 200, page);
+          const names = url.searchParams.getAll('card');
+          return relay(res, names.length ? cardPages(names) : commanderPage(url.searchParams.getAll('commander')));
         }
       }
       if (req.method === 'POST') {
@@ -255,6 +263,7 @@ export async function startServer({
           return send(res, 403, { error: 'Origin not allowed' });
         const body = await readBody(req);
         if (path === '/api/patch') return send(res, 200, { rev: db.apply(body) });
+        if (path === '/api/combos') return relay(res, findCombos(body));
         if (path === '/api/cards') {
           db.saveCards(body);
           return send(res, 200, { ok: true });
