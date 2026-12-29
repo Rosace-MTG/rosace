@@ -6,6 +6,7 @@ import { randomBytes, timingSafeEqual } from 'node:crypto';
 import { existsSync, mkdirSync, readFileSync, readdirSync, unlinkSync, writeFileSync } from 'node:fs';
 import { networkInterfaces, hostname } from 'node:os';
 import { join } from 'node:path';
+import { commanderPage } from './edhrec.mjs';
 
 const HERE = import.meta.dirname;
 const MAX_BODY = 30 * 1024 * 1024;
@@ -43,6 +44,7 @@ const STATIC_FILES = {
   '/decks.js': ['decks.js', 'text/javascript'],
   '/importers.js': ['importers.js', 'text/javascript'],
   '/search.js': ['search.js', 'text/javascript'],
+  '/suggest.js': ['suggest.js', 'text/javascript'],
   '/style.css': ['style.css', 'text/css'],
 };
 const safeEqual = (a, b) => {
@@ -243,6 +245,10 @@ export async function startServer({
         if (path === '/api/state') return send(res, 200, db.state());
         if (path === '/api/cards') return send(res, 200, db.cards());
         if (path === '/api/app') return send(res, 200, appInfo(local));
+        if (path === '/api/edhrec') {
+          const page = await commanderPage(url.searchParams.getAll('commander')).catch(e => e);
+          return page instanceof Error ? send(res, 502, { error: page.message }) : send(res, 200, page);
+        }
       }
       if (req.method === 'POST') {
         if (req.headers.origin !== 'http://' + host || !/^application\/json/.test(req.headers['content-type'] || ''))

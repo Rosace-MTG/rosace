@@ -3,6 +3,7 @@
 import { canBeCommander, canPair, cardProblems, checkDeck } from './decks.js';
 import { findMissing, FORMATS as FILE_FORMATS, printingKey, readCollection, toManaBoxCSV } from './importers.js';
 import { compileSearch, flags } from './search.js';
+import { findThemes, firstView, landFits, nameQueries, ROLES, score } from './suggest.js';
 
 /* ---------- Helpers ---------- */
 const $ = (s, r = document) => r.querySelector(s),
@@ -1790,7 +1791,17 @@ let deckTab = 'deck',
   B = null,
   D0 = { q: '', bad: false }, // search within the deck
   DF = D0;
-const B0 = () => ({ q: '', col: [], type: '', loc: '', id: true, sort: 'name', src: 'own', res: null });
+const B0 = () => ({
+  q: '',
+  col: [],
+  type: '',
+  loc: '',
+  id: true,
+  sort: 'name',
+  src: 'own',
+  res: null,
+  sug: { view: null, own: false, max: '', list: [], note: '', busy: '' },
+});
 const DVIEWS = [
   ['grid', 'Images'],
   ['piles', 'Piles'],
@@ -1998,7 +2009,7 @@ function buildCtl(d, g) {
   const n = inDeck(d, g.key),
     have = g.qty,
     bad = cardProblems(rulesK(g.key) ?? card(g.rep), d.format, label(FORMATS, d.format), deckColors(d));
-  return `<div class="ctl"><div class="stp">${n ? `<button data-act="b-dec" aria-label="Un de moins">−</button><b>${n}</b>` : ''}<button data-act="b-inc" aria-label="${n ? 'Un de plus' : `Ajouter ${esc(title(g.rep))} au deck`}">+</button></div><small class="${n > have ? 'bad' : ''}">${!have ? 'Pas possédée' : n ? `${N(have)} en stock` : `${esc(where(g))}${have > 1 ? `, ×${N(have)}` : ''}`}</small>${bad.length ? `<small class="bad">${esc(bad.join(', '))}</small>` : ''}</div>`;
+  return `<div class="ctl"><div class="stp">${n ? `<button data-act="b-dec" aria-label="Un de moins">−</button><b>${n}</b>` : ''}<button data-act="b-inc" aria-label="${n ? 'Un de plus' : `Ajouter ${esc(title(g.rep))} au deck`}">+</button></div><small class="${n > have ? 'bad' : ''}">${!have ? 'Pas possédée' : n ? `${N(have)} en stock` : `${esc(where(g))}${have > 1 ? `, ×${N(have)}` : ''}`}</small>${bad.length ? `<small class="bad">${esc(bad.join(', '))}</small>` : ''}${g.why ? `<small class="why">${g.why.map(esc).join('<br>')}</small>${n ? '' : `<button class="lnk" data-act="sug-hide" aria-label="Ne plus proposer ${esc(title(g.rep))}">Écarter</button>`}` : ''}</div>`;
 }
 function buildTile(g) {
   const d = S.decks.get(deckId),
@@ -2011,6 +2022,7 @@ function buildTile(g) {
 let bGroups = [];
 function buildList(d) {
   if (B.src === 'all') return (bGroups = B.res?.list ?? []);
+  if (B.src === 'sug') return (bGroups = B.sug.list);
   const search = compile(B.q),
     first = new Set(),
     id = deckColors(d);
@@ -2161,6 +2173,7 @@ let sideOpen = null; // Open next to the cards on a wide screen, folded above th
 function tabBuild(d) {
   const g = buildList(d),
     all = B.src === 'all',
+    sug = B.src === 'sug',
     id = deckColors(d);
   feed = { list: g, tpl: buildTile };
   sideOpen ??= matchMedia('(min-width: 861px)').matches;
@@ -2168,8 +2181,11 @@ function tabBuild(d) {
   <div id="drops">${ZONES.filter(([z]) => z !== 'cmd' || d.format === 'commander')
     .map(([z, l]) => `<div data-drop="${z}">${esc(l)}</div>`)
     .join('')}</div></aside><div class="pool">
-  <div class="row vbar"><div class="seg" role="group" aria-label="Où chercher"><button data-act="b-src" data-k="own" aria-pressed="${!all}">Ma collection</button><button data-act="b-src" data-k="all" aria-pressed="${all}">Toutes les cartes</button></div></div>
-  <div class="filters"><input id="b-q" type="search" placeholder="${all ? 'Chercher sur Scryfall' : 'Chercher dans ta collection'}, ex. t:elf mv<=2" value="${esc(B.q)}" aria-label="Chercher une carte à ajouter" autocomplete="off">${SYNTAX_BTN}
+  <div class="row vbar"><div class="seg" role="group" aria-label="Où chercher"><button data-act="b-src" data-k="own" aria-pressed="${!all && !sug}">Ma collection</button><button data-act="b-src" data-k="all" aria-pressed="${all}">Toutes les cartes</button><button data-act="b-src" data-k="sug" aria-pressed="${sug}">Suggestions</button></div></div>
+  ${
+    sug
+      ? sugPanel(d)
+      : `<div class="filters"><input id="b-q" type="search" placeholder="${all ? 'Chercher sur Scryfall' : 'Chercher dans ta collection'}, ex. t:elf mv<=2" value="${esc(B.q)}" aria-label="Chercher une carte à ajouter" autocomplete="off">${SYNTAX_BTN}
   <div class="chips" role="group" aria-label="Couleurs">${COLORS.map(([k, n]) => `<button data-act="b-col" data-k="${k}" aria-pressed="${B.col.includes(k)}"><i class="dot" data-c="${k}"></i>${n}</button>`).join('')}</div>
   <select id="b-type" data-b-f="type" aria-label="Type">${opt([['', 'Tous les types'], ...TYPES.slice(1)], B.type)}</select>${all ? '' : `<select id="b-loc" data-b-f="loc" aria-label="Emplacement">${locOpts(B.loc, [['', 'Tous les emplacements']])}</select>`}
   <select id="b-sort" data-b-f="sort" aria-label="Trier">${opt(
@@ -2181,17 +2197,20 @@ function tabBuild(d) {
     ],
     B.sort,
   )}</select>
-  ${d.format === 'casual' ? '' : `<button data-act="b-id" aria-pressed="${B.id}" title="${id ? 'Autorisées dans le format et dans les couleurs du commandant' : 'Autorisées dans le format'}">Cartes légales seulement</button>`}</div>
+  ${d.format === 'casual' ? '' : `<button data-act="b-id" aria-pressed="${B.id}" title="${id ? 'Autorisées dans le format et dans les couleurs du commandant' : 'Autorisées dans le format'}">Cartes légales seulement</button>`}</div>`
+  }
   ${
-    all
-      ? !B.res
-        ? '<p class="none">Tape un nom ou choisis un filtre pour chercher parmi toutes les cartes de Magic, même celles que tu n’as pas.</p>'
-        : B.res.loading
-          ? '<p class="sub" role="status">Recherche…</p>'
-          : B.res.notes || ''
-      : searchNotes(compile(B.q))
-  }${!all || g.length ? `<p class="sub">${pl(g.length, 'carte différente', 'cartes différentes')}. ${matchMedia('(hover:hover)').matches ? 'Fais glisser une carte vers le deck pour l’ajouter, clique dessus pour la voir en détail.' : 'Touche + pour ajouter une carte, ou la carte pour la voir en détail.'}</p>` : ''}
-  ${g.length ? `<div class="${isPic() ? 'grid dg' : 'lines'} build" id="list"></div>` : all && (!B.res || B.res.loading || B.res.notes) ? '' : `<p class="none">Aucune carte ${all ? '' : 'de ta collection '}ne correspond.</p>`}<div id="end"></div></div></div>`;
+    sug
+      ? ''
+      : all
+        ? !B.res
+          ? '<p class="none">Tape un nom ou choisis un filtre pour chercher parmi toutes les cartes de Magic, même celles que tu n’as pas.</p>'
+          : B.res.loading
+            ? '<p class="sub" role="status">Recherche…</p>'
+            : B.res.notes || ''
+        : searchNotes(compile(B.q))
+  }${(!all && !sug) || g.length ? `<p class="sub">${sug ? '' : `${pl(g.length, 'carte différente', 'cartes différentes')}. `}${matchMedia('(hover:hover)').matches ? 'Fais glisser une carte vers le deck pour l’ajouter, clique dessus pour la voir en détail.' : 'Touche + pour ajouter une carte, ou la carte pour la voir en détail.'}</p>` : ''}
+  ${g.length ? `<div class="${isPic() ? 'grid dg' : 'lines'} build" id="list"></div>` : sug || (all && (!B.res || B.res.loading || B.res.notes)) ? '' : `<p class="none">Aucune carte ${all ? '' : 'de ta collection '}ne correspond.</p>`}<div id="end"></div></div></div>`;
 }
 /* Redraws what depends on the decklist, without touching the cards to choose from. */
 function refreshBuild(k) {
@@ -2204,6 +2223,12 @@ function refreshBuild(k) {
     $('.ctl', box).outerHTML = buildCtl(d, g);
   }
   $('#bcount').innerHTML = bCount(d);
+  if (B.src === 'sug') {
+    $('#balance').innerHTML = sugBalance(d);
+    loadRoles(d)
+      .then(() => $('#balance') && deckId === d.id && ($('#balance').innerHTML = sugBalance(S.decks.get(deckId))))
+      .catch(() => {});
+  }
   drawSide(d);
   $('#dsum').innerHTML = deckLine(d);
   $('#dwarn').innerHTML = deckWarnings(d, checkOf(d));
@@ -2238,7 +2263,7 @@ function moveCopy({ k, n, c }, from, to) {
     cs.some(x => x.k === k && x.q > 0) ? '' : `${n} retirée du deck`,
     { quiet },
   );
-  if (!quiet) return;
+  if (!quiet) return void loadSug();
   refreshBuild(k);
   if (dlg.open && dlgRender) dlgRender();
 }
@@ -2252,6 +2277,292 @@ function builderCard(el) {
   }
   const c = row && S.decks.get(deckId).cards.find(c => c.k === row.dataset.k && c.z === row.dataset.z);
   return c ? { k: c.k, n: c.n, c: infoK(c.k), z: c.z } : null;
+}
+
+/* ---------- Suggestions ---------- */
+/* Roles of the cards seen in decks, asked to Scryfall once a month. */
+let roles = null;
+function knownRoles() {
+  if (roles) return roles;
+  try {
+    roles = JSON.parse(localStorage.getItem('roles'));
+  } catch {}
+  if (!roles?.k || Date.now() - roles.at > 30 * 864e5) roles = { at: Date.now(), k: {} };
+  return roles;
+}
+const usualPages = new Map(), // commanders → EDHREC page, null when there is none
+  roleCards = new Map(); // search → cards found
+const commandersOf = d => d.cards.filter(c => c.z === 'cmd').map(c => infoK(c.k)?.n ?? c.n),
+  usualKey = d => commandersOf(d).sort().join('|'),
+  usualOf = d => (d.format === 'commander' && pref.edhrec !== '0' ? usualPages.get(usualKey(d)) : null),
+  spellsOf = d => played(d).filter(c => infoK(c.k)?.t && typeOfCard(infoK(c.k)) !== 'Land'),
+  goalOf = r => +(pref.goals?.[r.k] ?? r.goal),
+  skipped = d => pref.skip?.[d.id] ?? [];
+const deckThemes = d =>
+  findThemes(
+    d.cards.filter(c => c.z === 'main' && infoK(c.k)?.t).map(c => infoK(c.k)),
+    d.cards.filter(c => c.z === 'cmd' && infoK(c.k)?.t).map(c => infoK(c.k)),
+  );
+/* How many cards of the deck fill each role. Only Commander has usual targets. */
+function deckRoles(d) {
+  if (d.format !== 'commander') return [];
+  const { k } = knownRoles(),
+    spells = spellsOf(d),
+    // Until most of the deck has been looked up, a count would be wrong.
+    unsure = spells.filter(c => !k[c.k]).length > spells.length / 4;
+  return ROLES.map(r => ({
+    ...r,
+    goal: goalOf(r),
+    unsure: unsure && r.k !== 'land',
+    n:
+      r.k === 'land'
+        ? sum(
+            played(d).filter(c => typeOfCard(infoK(c.k)) === 'Land'),
+            c => c.q,
+          )
+        : sum(
+            spells.filter(c => k[c.k]?.includes(r.k)),
+            c => c.q,
+          ),
+  }));
+}
+async function loadRoles(d) {
+  if (d.format !== 'commander') return;
+  const known = knownRoles(),
+    fresh = spellsOf(d).filter(c => !known.k[c.k]?.includes('*'));
+  if (!fresh.length) return;
+  const found = new Map(fresh.map(c => [c.k, ['*']])); // * : every role has been looked up
+  for (const r of ROLES.filter(r => r.k !== 'land'))
+    for (const q of nameQueries(
+      r.q,
+      fresh.map(c => infoK(c.k).n),
+    ))
+      for (const c of (await searchScryfall(q, 'cards')).list) found.get(frontKey(c.n))?.push(r.k);
+  Object.assign(known.k, Object.fromEntries(found));
+  try {
+    localStorage.setItem('roles', JSON.stringify(known));
+  } catch {}
+}
+async function loadUsual(d) {
+  const names = commandersOf(d),
+    key = usualKey(d);
+  if (d.format !== 'commander' || pref.edhrec === '0' || !names.length || usualPages.has(key)) return;
+  usualPages.set(key, await api('/api/edhrec?' + new URLSearchParams(names.map(n => ['commander', n]))));
+}
+/* The most played cards matching a search, in the format and the colors of the deck. */
+async function loadBest(d, q, pages) {
+  const id = deckColors(d),
+    query = [
+      q,
+      d.format !== 'casual' && `f:${d.format}`,
+      d.format === 'commander' && id && `id<=${id.join('').toLowerCase() || 'c'}`,
+    ]
+      .filter(Boolean)
+      .join(' ');
+  if (!roleCards.has(query)) {
+    const list = [];
+    for (let n = 1; n <= pages; n++) {
+      const r = await searchScryfall(query, 'cards', 'edhrec', `&page=${n}`);
+      list.push(...r.list);
+      if (list.length >= r.total || !r.list.length) break;
+    }
+    roleCards.set(query, list);
+  }
+  return roleCards.get(query);
+}
+async function loadNamed(names) {
+  const missing = names.filter(n => !infoK(frontKey(n)) && !named.has(frontKey(n)));
+  for (let k = 0; k < missing.length; k += 75) {
+    const got = await sf('/cards/collection', { identifiers: missing.slice(k, k + 75).map(name => ({ name })) });
+    for (const c of (got?.data || []).map(compact)) named.set(frontKey(c.n), c);
+  }
+  return names.map(n => infoK(frontKey(n)) ?? named.get(frontKey(n))).filter(Boolean);
+}
+const named = new Map(); // Cards EDHREC mentions, by name
+const LEN = 30; // Suggestions shown, for owned cards and for the others
+/* Ranks the cards worth adding, those already owned first, each with the reasons why. */
+function rankCards(d, found, theme) {
+  const page = usualOf(d),
+    stats = new Map((page?.cards ?? []).map(c => [frontKey(c.n), c])),
+    lead = commandersOf(d)
+      .map(n => n.split(/,| \/\/ /)[0])
+      .join(' et '),
+    id = deckColors(d),
+    skip = new Set([...skipped(d), ...d.cards.map(c => c.k)]),
+    others = deckThemes(d).filter(t => t.k !== theme?.k),
+    out = new Map();
+  for (const c of found) {
+    const key = frontKey(c.n);
+    if (skip.has(key) || out.has(key) || /\bBasic\b/.test(c.t) || !landFits(c, id)) continue;
+    const rules = rulesK(key) ?? c;
+    if (cardProblems(rules, d.format, '', d.format === 'commander' ? id : null).length) continue;
+    const own = ownedK(key),
+      e = stats.get(key),
+      why = [];
+    if (e) why.push(`Dans ${N(Math.round(e.rate * 100))} % des decks avec ${lead}`);
+    if (e?.syn >= 0.1) why.push(`Synergie +${N(Math.round(e.syn * 100))} %`);
+    if (!e && d.format === 'commander' && c.rk)
+      why.push(c.rk === 1 ? 'La carte la plus jouée en Commander' : `${N(c.rk)}e carte la plus jouée en Commander`);
+    const fits = others.filter(t => t.test(rules)).slice(0, 2);
+    if (fits.length) why.push(`Va aussi avec : ${fits.map(t => t.name).join(', ')}`);
+    if (!own.length && c.eur != null) why.push(E(c.eur));
+    if (!cards.has(c.id)) seen.set(c.id, c);
+    out.set(key, {
+      key,
+      items: own,
+      qty: sum(own, i => i.qty),
+      rep: own[0] ?? asItem(c),
+      why,
+      eur: c.eur,
+      score: score(c, e) + (d.format === 'commander' && others.length ? 0.05 * fits.length : 0),
+    });
+  }
+  const best = [...out.values()].sort((a, b) => b.score - a.score || cmp(title(a.rep), title(b.rep)));
+  return { own: best.filter(g => g.qty), rest: best.filter(g => !g.qty) };
+}
+const sugShown = ({ own, rest }) => [
+  ...own.slice(0, LEN),
+  ...(B.sug.own ? [] : rest.filter(g => !B.sug.max || (g.eur != null && g.eur <= +B.sug.max)).slice(0, LEN)),
+];
+let sugRun = 0;
+/* Fetches what is missing for the selected view, then shows it. The list stays put while cards are added. */
+async function loadSug() {
+  const b = B,
+    id = deckId;
+  if (b?.src !== 'sug' || page !== 'deck' || deckTab !== 'build') return;
+  const run = ++sugRun,
+    x = b.sug,
+    deck = () => S.decks.get(id),
+    live = () => run === sugRun && B === b && b.src === 'sug' && page === 'deck' && deckId === id && !!deck(),
+    draw = () => live() && deckTab === 'build' && render(),
+    busy = t => {
+      x.busy = t;
+      draw();
+    };
+  x.note = '';
+  try {
+    busy('Analyse du deck…');
+    try {
+      await loadUsual(deck());
+    } catch {
+      x.note = 'EDHREC est injoignable pour le moment : les suggestions s’appuient seulement sur Scryfall.';
+    }
+    if (!live()) return;
+    await loadRoles(deck());
+    if (!live()) return;
+    const d = deck(),
+      themes = deckThemes(d),
+      usual = usualOf(d),
+      list = deckRoles(d);
+    const exists = v =>
+      v === 'usual'
+        ? !!usual?.cards.length
+        : v?.startsWith('theme:')
+          ? themes.some(t => 'theme:' + t.k === v)
+          : list.some(r => r.k === v);
+    if (!exists(x.view)) x.view = firstView({ roles: list, themes, usual: !!usual?.cards.length, size: deckSize(d) });
+    if (!x.view) {
+      x.all = null;
+      x.list = [];
+      return;
+    }
+    busy('Recherche de cartes…');
+    const theme = themes.find(t => 'theme:' + t.k === x.view);
+    let found;
+    if (x.view === 'usual')
+      found = await loadNamed(
+        [...usual.cards]
+          .sort((a, b) => score({}, b) - score({}, a))
+          .slice(0, 225)
+          .map(c => c.n),
+      );
+    else if (theme) {
+      const mine = [...new Set(items().map(keyOf))]
+        .map(infoK)
+        .filter(c => c?.t && theme.test(c) && typeOfCard(c) !== 'Land');
+      found = [...mine, ...(await loadBest(d, theme.q, 2))];
+    } else found = await loadBest(d, ROLES.find(r => r.k === x.view).q, 3);
+    if (!live()) return;
+    x.all = rankCards(deck(), found, theme);
+    x.list = sugShown(x.all);
+  } catch (e) {
+    if (live()) {
+      x.all = null;
+      x.list = [];
+      x.view = null;
+      x.note = e.details
+        ? `Scryfall n’a pas compris la recherche : ${e.details}`
+        : 'Scryfall est injoignable pour le moment. Réessaie dans un instant.';
+    }
+  } finally {
+    if (run === sugRun) x.busy = '';
+    shown = 0;
+    draw();
+  }
+}
+/* What the deck has and lacks. Each line opens the cards that would help. */
+function sugBalance(d) {
+  const { view } = B.sug,
+    usual = usualOf(d),
+    btn = (k, html, cls = '') =>
+      `<button data-act="sug-view" data-k="${esc(k)}" aria-pressed="${view === k}"${cls}>${html}</button>`;
+  const list = deckRoles(d);
+  return `${
+    list.length
+      ? `<div class="roles">${list
+          .map(r =>
+            btn(
+              r.k,
+              `<span>${esc(r.name)}</span><b>${r.unsure ? '?' : N(r.n)} / ${N(r.goal)}</b><progress max="${r.goal || 1}" value="${r.unsure ? 0 : Math.min(r.n, r.goal || 1)}"></progress>`,
+              r.n < r.goal && !r.unsure ? ' class="low"' : '',
+            ),
+          )
+          .join('')}</div>`
+      : ''
+  }<div class="row">${usual?.cards.length ? btn('usual', 'Souvent jouées avec ce commandant') : ''}${deckThemes(d)
+    .map(t => btn('theme:' + t.k, `Thème : ${esc(t.name)} (${N(t.n)})`))
+    .join('')}</div>`;
+}
+function refilterSug() {
+  B.sug.list = B.sug.all ? sugShown(B.sug.all) : [];
+  shown = 0;
+  render();
+}
+function sugPanel(d) {
+  const x = B.sug,
+    commander = d.format === 'commander',
+    usual = usualOf(d),
+    r = deckRoles(d).find(r => r.k === x.view),
+    lead = d.cards.some(c => c.z === 'cmd'),
+    skip = skipped(d).length;
+  const text = r
+    ? r.n < r.goal
+      ? `Il manque environ ${pl(r.goal - r.n, 'carte')} dans ce rôle pour atteindre ton objectif.`
+      : 'Ton objectif est atteint pour ce rôle.'
+    : x.view === 'usual'
+      ? `Les cartes les plus jouées avec ce commandant, et surtout celles qu’on ne voit pas ailleurs.`
+      : x.view
+        ? 'Des cartes qui vont dans le sens de ce que ton deck fait déjà.'
+        : '';
+  const notes = [
+    commander &&
+      !lead &&
+      'Choisis d’abord un commandant : sans lui, les suggestions ne tiennent pas compte des couleurs.',
+    x.note,
+    !x.busy &&
+      !x.view &&
+      !x.note &&
+      'Pas encore assez de cartes pour repérer un thème : il en faut environ 8 qui vont ensemble.',
+    usual && usual.decks < 100 && `Peu fiable : EDHREC ne connaît que ${pl(usual.decks, 'deck')} avec ce commandant.`,
+  ].filter(Boolean);
+  return `<div id="balance">${sugBalance(d)}</div>
+  <div class="row sugopts"><button data-act="sug-own" aria-pressed="${x.own}">Mes cartes seulement</button><select id="sug-max" data-sug-max aria-label="Prix maximum">${opt(
+    [['', 'Tous les prix'], ...[1, 2, 5, 10, 20, 50].map(n => [String(n), `Jusqu’à ${n} €`])],
+    x.max,
+  )}</select>${commander ? `<button data-act="sug-goals">Objectifs</button><button data-act="sug-edhrec" aria-pressed="${pref.edhrec !== '0'}" title="Seul le nom du commandant est envoyé à EDHREC">Utiliser EDHREC</button>` : ''}${skip ? `<button data-act="sug-back">Revoir ${skip > 1 ? `les ${N(skip)} cartes écartées` : 'la carte écartée'}</button>` : ''}</div>
+  ${notes.map(n => `<p class="sub">${esc(n)}</p>`).join('')}
+  ${x.busy ? `<p role="status">${esc(x.busy)}</p>` : `<p>${esc(text)}${x.view && !x.list.length && !x.note ? ' Aucune carte à proposer avec ces filtres.' : ''}</p>`}
+  ${commander ? `<p class="sub">Rôles et popularité : Scryfall.${usual ? ` Decks avec ce commandant : <a href="https://edhrec.com/commanders/${esc(usual.slug)}" target="_blank" rel="noopener noreferrer">EDHREC</a>, ${pl(usual.decks, 'deck')}.` : ''}</p>` : ''}`;
 }
 
 /* Pick tab: checklist of the cards to take out of the boxes, as images or as a list. */
@@ -2944,6 +3255,7 @@ const ACT = {
     selMode = false;
     shown = 0;
     render();
+    loadSug();
   },
   dview: el => {
     pref.dview = el.dataset.k;
@@ -2985,6 +3297,44 @@ const ACT = {
     shown = 0;
     render();
     searchBuild();
+    loadSug();
+  },
+  'sug-view': el => {
+    B.sug.view = el.dataset.k;
+    B.sug.list = [];
+    loadSug();
+  },
+  'sug-own': () => {
+    B.sug.own = !B.sug.own;
+    refilterSug();
+  },
+  'sug-edhrec': () => {
+    pref.edhrec = pref.edhrec === '0' ? '1' : '0';
+    savePref();
+    loadSug();
+  },
+  'sug-hide': el => {
+    const k = el.closest('[data-b]').dataset.b;
+    pref.skip = { ...pref.skip, [deckId]: [...skipped({ id: deckId }), k] };
+    savePref();
+    for (const l of ['own', 'rest']) B.sug.all[l] = B.sug.all[l].filter(g => g.key !== k);
+    B.sug.list = B.sug.list.filter(g => g.key !== k);
+    render();
+  },
+  'sug-back': () => {
+    delete pref.skip[deckId];
+    savePref();
+    loadSug();
+  },
+  'sug-goals': async () => {
+    const r = await ask(
+      'Objectifs du deck',
+      `<p>Combien de cartes tu vises dans chaque rôle, pour tous tes decks Commander. Ce sont des repères, pas des règles.</p>${ROLES.map(x => `<label>${esc(x.name)}<input type="number" name="${x.k}" min="0" max="99" value="${goalOf(x)}" required></label>`).join('')}`,
+    );
+    if (!r) return;
+    pref.goals = Object.fromEntries(ROLES.map(x => [x.k, Math.max(0, Math.round(+r[x.k]) || 0)]));
+    savePref();
+    render();
   },
   's-inc': el => {
     const x = builderCard(el);
@@ -3272,7 +3622,11 @@ document.addEventListener('change', e => {
     el.blur();
     render();
   } else if (D.pick) ticked();
-  else if (D.bF) {
+  else if ('sugMax' in D) {
+    B.sug.max = el.value;
+    el.blur();
+    refilterSug();
+  } else if (D.bF) {
     B[D.bF] = el.value;
     shown = 0;
     el.blur();
