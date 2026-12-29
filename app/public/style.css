@@ -757,9 +757,13 @@ dialog::backdrop {
   color: var(--mut);
   font-weight: 400;
 }
-#legal {
+#legal,
+#prints {
   margin-top: 18px;
   padding-left: 14px;
+}
+#prints .row {
+  margin: 8px 0 14px;
 }
 dialog form,
 fieldset {
@@ -2007,6 +2011,17 @@ form:has(select[name='deck'] option:not([value='']):checked) .fordeck {
   background: none;
   text-align: start;
   white-space: normal;
+}
+.nc[aria-pressed='true'],
+.nc[aria-pressed='true']:hover {
+  background: none;
+  color: inherit;
+}
+.nc[aria-pressed='true'] .face {
+  box-shadow: 0 0 0 4px var(--hot);
+}
+.copy.on {
+  background: var(--pan);
 }
 .nc small {
   color: var(--mut);

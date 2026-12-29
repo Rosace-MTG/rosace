@@ -404,7 +404,7 @@ async function sf(path, body, gap = 550) {
 }
 const num = v => (v == null ? null : +v);
 /* Raised when compact() keeps more data: cards saved by an older version are then fetched again. */
-const CARD_VERSION = 2;
+const CARD_VERSION = 3;
 function compact(c) {
   const f = c.card_faces || [],
     u = c.image_uris || f[0]?.image_uris,
@@ -445,6 +445,7 @@ function compact(c) {
     rst: Object.keys(c.legalities || {}).filter(k => c.legalities[k] === 'restricted'),
     kw: c.keywords || [],
     art: c.artist,
+    il: c.illustration_id ?? f[0]?.illustration_id,
     ft: join('flavor_text', '\n//\n'),
     loy: c.loyalty ?? f.find(x => x.loyalty)?.loyalty,
     pm: c.produced_mana,
@@ -1182,11 +1183,14 @@ function cardDlg(first) {
   const k = keyOf(first),
     focus = first.id;
   let last = first;
+  resetPrints();
   liveDlg(() => {
     const all = items().filter(i => keyOf(i) === k),
-      cur = S.items.get(focus) ?? all.find(i => i.sid === last.sid) ?? all[0];
-    if (!cur) return null;
-    last = cur;
+      mine = S.items.get(focus) ?? all.find(i => i.sid === last.sid) ?? all[0];
+    if (!mine) return null;
+    last = mine;
+    const cur = shownPrint() ?? mine,
+      picked = P.pick && cur.id ? printingKey(cur) : null;
     const c = card(cur),
       t = tr(cur),
       src = face ? (pref.img === 'card' && t?.imb) || c.imb : image(cur);
@@ -1194,13 +1198,13 @@ function cardDlg(first) {
     return `${backBtn()}<div class="sheet"><div class="big"><div class="face">${face ? '' : pic(cur, true)}${face && src ? `<img src="${esc(src)}" alt="">${fx(cur)}` : ''}</div>${c.imb ? '<button data-act="flip">Retourner</button>' : ''}</div>
     <div><h2>${esc(title(cur))}</h2>${title(cur) !== cur.name ? `<p class="sub">${esc(cur.name)}</p>` : ''}<p>${pips(c.mc)} ${esc(t?.t || c.t || 'Infos Scryfall pas encore chargées')}${c.pt ? ' · ' + esc(c.pt) : ''}</p>
     ${t?.x || c.x ? `<p class="txt">${esc(t?.x || c.x)}</p>` : ''}
-    <p class="sub">${esc(cur.setn)}, n° ${esc(cur.num)}, ${esc(label(RAR, cur.rarity).toLowerCase())}. ${cur.price != null ? `Prix au scan ${E(cur.price)}` : 'Sans prix au scan'}${c.eur != null || c.eurf != null ? `, aujourd’hui ${E(price(cur))}` : ''}.</p>
+    <p class="sub">${esc(cur.setn)}, n° ${esc(cur.num)}, ${esc(label(RAR, cur.rarity).toLowerCase())}. ${!cur.id ? `Tu n’as pas cette impression${c.eur != null ? `, environ ${E(c.eur)}` : ''}` : `${cur.price != null ? `Prix au scan ${E(cur.price)}` : 'Sans prix au scan'}${c.eur != null || c.eurf != null ? `, aujourd’hui ${E(price(cur))}` : ''}`}.</p>
     ${used.length ? `<p>Dans ${used.map(d => `<a href="#deck-${esc(d.id)}" data-act="close">${esc(d.name)}</a>`).join(', ')}</p>` : ''}
-    ${deckActions()}${/^https:\/\/scryfall\.com\//.test(c.url || '') ? `<div class="row"><a class="btn" href="${esc(c.url)}" target="_blank" rel="noopener noreferrer">Voir sur Scryfall</a></div>` : ''}</div></div>${legalBox()}
+    ${deckActions()}${/^https:\/\/scryfall\.com\//.test(c.url || '') ? `<div class="row"><a class="btn" href="${esc(c.url)}" target="_blank" rel="noopener noreferrer">Voir sur Scryfall</a></div>` : ''}</div></div>${printBox()}${legalBox()}
     <h3>Où elle est rangée (${N(sum(all, i => i.qty))})</h3><div class="copies">${all
-      .sort((a, b) => cmp(locName(a.loc), locName(b.loc)))
+      .sort((a, b) => (printingKey(b) === picked) - (printingKey(a) === picked) || cmp(locName(a.loc), locName(b.loc)))
       .map(
-        i => `<div class="copy" data-i="${esc(i.id)}">
+        i => `<div class="copy${printingKey(i) === picked ? ' on' : ''}" data-i="${esc(i.id)}">
       <div class="stp"><button data-act="dec" aria-label="Retirer un exemplaire">−</button><b>${N(i.qty)}</b><button data-act="inc" aria-label="Ajouter un exemplaire">+</button></div>
       <span class="ed">${esc(i.setn)} <small>${esc(i.num)}</small></span>
       <select data-e="loc" aria-label="Emplacement">${locOpts(i.loc)}</select><select data-e="foil" aria-label="Finition">${opt(FOILS, i.foil)}</select><select data-e="lang" aria-label="Langue">${opt(LANGS, i.lang)}</select><select data-e="cond" aria-label="État">${opt(CONDS, i.cond)}</select>
@@ -1212,15 +1216,105 @@ function cardDlg(first) {
   freshen();
 }
 
-function infoDlg(i) {
+function infoDlg(first) {
   face = 0;
-  dlgCard = { k: frontKey(i.n), n: i.n, c: i };
+  dlgCard = { k: frontKey(first.n), n: first.n, c: first };
+  resetPrints();
   liveDlg(() => {
-    const src = face ? i.imb : i.img;
-    return `${backBtn()}<div class="sheet"><div class="big"><div class="face">${src ? `<img src="${esc(src)}" alt="">` : ''}</div>${i.imb ? '<button data-act="flip">Retourner</button>' : ''}</div><div><h2>${esc(i.tr?.fr?.n || i.n)}</h2><p>${pips(i.mc)} ${esc(i.t)}${i.pt ? ' · ' + esc(i.pt) : ''}</p><p class="txt">${esc(i.x)}</p><p class="sub">Tu ne possèdes pas cette carte.${i.eur != null ? ` Environ ${E(i.eur)}.` : ''}</p>${deckActions()}${/^https:\/\/scryfall\.com\//.test(i.url || '') ? `<div class="row"><a class="btn" href="${esc(i.url)}" target="_blank" rel="noopener noreferrer">Voir sur Scryfall</a></div>` : ''}</div></div>${legalBox()}${nearBox()}`;
+    const own = shownPrint(),
+      i = own ? card(own) : first,
+      src = face ? i.imb : i.img;
+    return `${backBtn()}<div class="sheet"><div class="big"><div class="face">${src ? `<img src="${esc(src)}" alt="">` : ''}</div>${i.imb ? '<button data-act="flip">Retourner</button>' : ''}</div><div><h2>${esc(i.tr?.fr?.n || i.n)}</h2><p>${pips(i.mc)} ${esc(i.t)}${i.pt ? ' · ' + esc(i.pt) : ''}</p><p class="txt">${esc(i.x)}</p><p class="sub">${i.sn ? `${esc(i.sn)}, n° ${esc(i.num)}. ` : ''}Tu ne possèdes pas cette carte.${i.eur != null ? ` Environ ${E(i.eur)}.` : ''}</p>${deckActions()}${/^https:\/\/scryfall\.com\//.test(i.url || '') ? `<div class="row"><a class="btn" href="${esc(i.url)}" target="_blank" rel="noopener noreferrer">Voir sur Scryfall</a></div>` : ''}</div></div>${printBox()}${legalBox()}${nearBox()}`;
   }, 'wide');
   loadNear();
   freshen();
+}
+
+/* ---------- Printings of a card ---------- */
+const PRINT_KINDS = [
+  ['', 'Toutes les éditions'],
+  ['art', 'Une par illustration'],
+  ['full', 'Pleine illustration'],
+  ['borderless', 'Sans bordure'],
+];
+const PRINTS = 24; // Shown at once
+const printings = new Map(); // card and kind → { list, page, total, busy, failed }
+/* all: also those that are not owned; pick: the printing shown, { id: copy } or { c: details }. */
+let P = { all: false, kind: '', n: PRINTS, pick: null };
+const resetPrints = () => (P = { all: false, kind: '', n: PRINTS, pick: null });
+const shownPrint = () => S.items.get(P.pick?.id) ?? (P.pick?.c ? asItem(P.pick.c) : null);
+const printsOf = () => printings.get(dlgCard.k + '|' + P.kind);
+/* Loads the next page of printings, the most recent first. */
+async function loadPrints() {
+  const { k, n, c } = dlgCard,
+    key = k + '|' + P.kind,
+    x = printings.get(key) ?? { list: [], page: 0, total: Infinity };
+  if (x.busy || x.page * 175 >= x.total) return;
+  printings.set(key, x);
+  x.busy = true;
+  x.failed = false;
+  paintPrints();
+  const more = { full: ' is:full', borderless: ' border:borderless' }[P.kind] ?? '',
+    name = (c?.n || n).split(' // ')[0].replace(/["\\]/g, '');
+  try {
+    const r = await searchScryfall(
+      `!"${name}" game:paper${more}`,
+      P.kind === 'art' ? 'art' : 'prints',
+      'released',
+      `&page=${x.page + 1}`,
+    );
+    x.page++;
+    x.total = r.total;
+    // The name of a second face is found too, but it is another card.
+    for (const c of r.list.filter(c => frontKey(c.n) === k)) {
+      if (!cards.has(c.id)) seen.set(c.id, c);
+      x.list.push(c);
+    }
+  } catch {
+    x.failed = true;
+  }
+  x.busy = false;
+  paintPrints();
+}
+function paintPrints() {
+  const el = $('#prints');
+  if (el && dlgCard) el.innerHTML = printHtml();
+}
+const printBox = () => (dlgCard ? `<section id="prints">${printHtml()}</section>` : '');
+function printHtml() {
+  const own = [...groupBy(ownedK(dlgCard.k), printingKey).values()].sort(
+      (a, b) => cmp(card(b[0]).rel ?? '', card(a[0]).rel ?? '') || cmp(a[0].num, b[0].num),
+    ),
+    byPrint = new Map(own.map(l => [printingKey(l[0]), l])),
+    byArt = groupBy(
+      own.flat().filter(i => card(i).il),
+      i => card(i).il,
+    ),
+    x = P.all && printsOf(),
+    shown = shownPrint(),
+    on = shown && printingKey(shown);
+  const list = P.all
+    ? (x?.list ?? []).map(c => {
+        const key = printingKey({ setc: c.set, num: c.num });
+        return { c, items: byPrint.get(key) ?? (P.kind === 'art' ? byArt.get(c.il) : null) ?? [] };
+      })
+    : own.map(items => ({ items }));
+  const tile = ({ c, items }) => {
+    const i = items[0] ?? asItem(c),
+      kinds = [...new Set(items.map(i => i.foil))].filter(f => f !== 'normal').map(f => label(FOILS, f).toLowerCase());
+    return `<button class="nc" data-act="print" ${items.length ? `data-id="${esc(i.id)}"` : `data-sid="${esc(c.id)}"`} aria-pressed="${printingKey(i) === on}"${zoom(i)}><span class="face">${pic(i)}</span><b>${esc(i.setn)}</b><small>n° ${esc(i.num)}${kinds.length ? ', ' + kinds.join(', ') : ''}</small><small>${items.length ? `×${N(sum(items, i => i.qty))}, ${esc(where({ items }))}` : c.eur != null ? E(c.eur) : 'Pas possédée'}</small></button>`;
+  };
+  const left = list.length > P.n || (P.all && x && !x.busy && !x.failed && x.page * 175 < x.total);
+  return `<h3>Impressions</h3><div class="row"><div class="seg" role="group" aria-label="Impressions à montrer"><button data-act="prints" aria-pressed="${!P.all}">Les miennes (${N(own.length)})</button><button data-act="prints" data-all aria-pressed="${P.all}">Toutes</button></div>${P.all ? `<select data-print-kind aria-label="Genre d’impressions">${opt(PRINT_KINDS, P.kind)}</select>` : ''}</div>
+  ${
+    list.length
+      ? `<div class="ncs">${list.slice(0, P.n).map(tile).join('')}</div>`
+      : x?.busy || x?.failed
+        ? ''
+        : `<p class="sub">${P.all ? 'Aucune impression de ce genre.' : 'Tu n’en possèdes aucune.'}</p>`
+  }
+  ${x?.busy ? '<p role="status">Recherche des impressions…</p>' : ''}${x?.failed ? '<p>Scryfall est injoignable pour le moment. <button data-act="prints-more">Réessayer</button></p>' : ''}
+  ${left ? '<p><button data-act="prints-more">Voir plus</button></p>' : ''}`;
 }
 
 /* ---------- Legality of a card ---------- */
@@ -3624,13 +3718,35 @@ const ACT = {
       null,
     );
   },
+  prints: el => {
+    P = { ...P, all: 'all' in el.dataset, n: PRINTS };
+    paintPrints();
+    if (P.all && !printsOf()?.list.length) loadPrints();
+  },
+  'prints-more': () => {
+    const x = P.all && printsOf(),
+      have = x ? x.list.length : Infinity;
+    if (!x?.failed) P.n += PRINTS;
+    paintPrints();
+    if (P.all && P.n > have) loadPrints();
+  },
+  print: el => {
+    const { id, sid } = el.dataset;
+    P.pick = id ? { id } : { c: cards.get(sid) ?? seen.get(sid) };
+    face = 0;
+    dlgRender();
+    dlg.scrollTop = 0;
+  },
   near: el => {
-    trail.push({ card: dlgCard, name: $('h2', dlg).textContent, y: dlg.scrollTop });
+    trail.push({ card: dlgCard, print: P, name: $('h2', dlg).textContent, y: dlg.scrollTop });
     if (!openCard({ k: el.dataset.k })) trail.pop();
   },
   'near-back': () => {
-    const { card, y } = trail.pop();
-    openCard(card, y);
+    const { card, print, y } = trail.pop();
+    if (!openCard(card)) return;
+    P = print;
+    dlgRender();
+    dlg.scrollTop = y;
   },
   'near-more': el => {
     nearOpts[el.dataset.k] = !nearOpts[el.dataset.k];
@@ -3991,7 +4107,11 @@ document.addEventListener('change', e => {
     el.blur();
     render();
   } else if (D.pick) ticked();
-  else if ('sugMax' in D) {
+  else if ('printKind' in D) {
+    P = { ...P, kind: el.value, n: PRINTS };
+    paintPrints();
+    if (!printsOf()?.list.length) loadPrints();
+  } else if ('sugMax' in D) {
     B.sug.max = el.value;
     el.blur();
     refilterSug();
