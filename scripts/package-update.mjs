@@ -18,6 +18,16 @@ if (tag && tag !== 'v' + pkg.version)
   fail(`Tag ${tag} does not match version ${pkg.version} in package.json. Use "npm version".`);
 if (!process.env.UPDATE_SIGNING_KEY) fail('Missing UPDATE_SIGNING_KEY: add the private key to the repository secrets.');
 
+/* Tolerates a key pasted without its BEGIN/END lines or with its line breaks lost. */
+function readSigningKey(text) {
+  try {
+    const der = Buffer.from(text.replace(/-----[^-]*-----|\\n|\s/g, ''), 'base64');
+    return createPrivateKey({ key: der, format: 'der', type: 'pkcs8' });
+  } catch {
+    fail('UPDATE_SIGNING_KEY is not a private key. Paste the whole content of update-private-key.pem in the secret.');
+  }
+}
+
 const appDir = join(ROOT, 'app'),
   files = {};
 for (const entry of readdirSync(appDir, { recursive: true, withFileTypes: true })) {
@@ -33,7 +43,7 @@ const data = Buffer.from(
     files,
   }),
 );
-const signature = sign(null, data, createPrivateKey(process.env.UPDATE_SIGNING_KEY)).toString('base64');
+const signature = sign(null, data, readSigningKey(process.env.UPDATE_SIGNING_KEY)).toString('base64');
 try {
   openPayload(data, signature, readFileSync(join(ROOT, 'desktop/update-public-key.pem'), 'utf8'));
 } catch (e) {
