@@ -1918,3 +1918,29 @@ form:has(select[name='deck'] option:not([value='']):checked) .fordeck {
 .have li {
   margin-block: 4px;
 }
+#near {
+  margin-top: 22px;
+  padding: 0 0 6px 14px;
+}
+#near h4 {
+  margin: 18px 0 8px;
+}
+.ncs {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(118px, 1fr));
+  gap: 14px 12px;
+}
+.nc {
+  display: grid;
+  gap: 4px;
+  align-content: start;
+  height: auto;
+  padding: 0;
+  border: 0;
+  background: none;
+  text-align: start;
+  white-space: normal;
+}
+.nc small {
+  color: var(--mut);
+}

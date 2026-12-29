@@ -692,6 +692,7 @@ function liveDlg(fn, cls) {
 dlg.addEventListener('close', () => {
   if (dlg.open) return;
   dlgRender = null;
+  trail = [];
   if (dlg.contains(toastEl)) document.body.append(toastEl);
 });
 for (const d of [dlg, $('#ask')])
@@ -1188,8 +1189,9 @@ function cardDlg(first) {
       <select data-e="loc" aria-label="Emplacement">${locOpts(i.loc)}</select><select data-e="foil" aria-label="Finition">${opt(FOILS, i.foil)}</select><select data-e="lang" aria-label="Langue">${opt(LANGS, i.lang)}</select><select data-e="cond" aria-label="État">${opt(CONDS, i.cond)}</select>
       ${i.qty > 1 ? '<button data-act="part">Déplacer une partie</button>' : ''}<button class="danger" data-act="rm">Supprimer</button></div>`,
       )
-      .join('')}</div>`;
+      .join('')}</div>${nearBox()}`;
   }, 'wide');
+  loadNear();
 }
 
 function infoDlg(i) {
@@ -1197,8 +1199,134 @@ function infoDlg(i) {
   dlgCard = { k: frontKey(i.n), n: i.n, c: i };
   liveDlg(() => {
     const src = face ? i.imb : i.img;
-    return `<div class="sheet"><div class="big"><div class="face">${src ? `<img src="${esc(src)}" alt="">` : ''}</div>${i.imb ? '<button data-act="flip">Retourner</button>' : ''}</div><div><h2>${esc(i.tr?.fr?.n || i.n)}</h2><p>${pips(i.mc)} ${esc(i.t)}${i.pt ? ' · ' + esc(i.pt) : ''}</p><p class="txt">${esc(i.x)}</p><p class="sub">Tu ne possèdes pas cette carte.${i.eur != null ? ` Environ ${E(i.eur)}.` : ''}</p>${deckActions()}${/^https:\/\/scryfall\.com\//.test(i.url || '') ? `<div class="row"><a class="btn" href="${esc(i.url)}" target="_blank" rel="noopener noreferrer">Voir sur Scryfall</a></div>` : ''}</div></div>`;
+    return `<div class="sheet"><div class="big"><div class="face">${src ? `<img src="${esc(src)}" alt="">` : ''}</div>${i.imb ? '<button data-act="flip">Retourner</button>' : ''}</div><div><h2>${esc(i.tr?.fr?.n || i.n)}</h2><p>${pips(i.mc)} ${esc(i.t)}${i.pt ? ' · ' + esc(i.pt) : ''}</p><p class="txt">${esc(i.x)}</p><p class="sub">Tu ne possèdes pas cette carte.${i.eur != null ? ` Environ ${E(i.eur)}.` : ''}</p>${deckActions()}${/^https:\/\/scryfall\.com\//.test(i.url || '') ? `<div class="row"><a class="btn" href="${esc(i.url)}" target="_blank" rel="noopener noreferrer">Voir sur Scryfall</a></div>` : ''}</div></div>${nearBox()}`;
   }, 'wide');
+  loadNear();
+}
+
+/* ---------- Suggestions around a card ---------- */
+const nears = new Map(), // card → { links, combos, info, busy, edhrec, spellbook }: null links or combos when unreachable
+  nearOpts = { own: false, cards: false, combos: false };
+let trail = []; // Cards seen before this one in the same dialog, to go back
+const hasNear = () => dlgCard && !/\bBasic\b/.test(dlgCard.c?.t || '');
+const nearDeck = () => (page === 'deck' && S.decks.get(deckId)) || null;
+/* What goes well with the card shown. Within a deck, only what this deck may play, unless told otherwise. */
+async function loadNear() {
+  if (!hasNear()) return;
+  const { k, n, c } = dlgCard,
+    name = c?.n || n,
+    edhrec = pref.edhrec !== '0',
+    old = nears.get(k);
+  if (old && (old.busy || (old.links && old.combos && old.edhrec === edhrec))) return;
+  const x = { busy: true, links: [], combos: [], info: new Map(), edhrec };
+  nears.set(k, x);
+  paintNear();
+  const [page, combos] = await Promise.all([
+    !edhrec || cardLinks.has(name)
+      ? cardLinks.get(name)
+      : api('/api/edhrec?' + new URLSearchParams({ card: name })).then(
+          ([p]) => (cardLinks.set(name, p), p),
+          () => undefined,
+        ),
+    api('/api/combos?' + new URLSearchParams({ card: name })).catch(() => null),
+  ]);
+  if (edhrec && page === undefined) x.links = null;
+  else if (edhrec && page)
+    x.links = [...linkCards([{ seed: name, cards: page.cards }])]
+      .sort((a, b) => b[1].value - a[1].value)
+      .slice(0, 90)
+      .map(([n]) => ({ n, rate: page.cards.find(c => c.n === n).rate }));
+  x.combos = combos;
+  const names = [...new Set([...(x.links ?? []).map(l => l.n), ...(combos ?? []).flatMap(c => c.cards)])];
+  try {
+    for (const c of await loadNamed(names)) {
+      if (!cards.has(c.id)) seen.set(c.id, c);
+      x.info.set(frontKey(c.n), c);
+    }
+  } catch {
+    x.links = null; // Without their details, cards can be neither shown nor checked.
+  }
+  x.busy = false;
+  paintNear();
+}
+function paintNear() {
+  const el = $('#near');
+  if (el && dlgCard) el.innerHTML = nearHtml();
+}
+const nearBox = () => (hasNear() ? `<section id="near">${nearHtml()}</section>` : '');
+function nearHtml() {
+  const x = nears.get(dlgCard.k),
+    d = nearDeck(),
+    back = trail.length ? '<button data-act="near-back">← Carte précédente</button>' : '',
+    top = (more = '') => `<h3>Suggestions autour de cette carte</h3><div class="row">${back}${more}</div>`;
+  if (!x || x.busy) return `${top()}<p role="status">Recherche des cartes et des combos…</p>`;
+  const fits = d ? sugFilter(d) : c => suggestible(c, 'casual', null, false),
+    info = n => rulesK(frontKey(n)) ?? x.info.get(frontKey(n)),
+    owned = n => ownedK(frontKey(n)).length > 0,
+    inDeck = n => d?.cards.some(c => c.k === frontKey(n) && c.z !== 'maybe'),
+    // The card itself is there, whatever the deck allows.
+    self = n => frontKey(n) === dlgCard.k,
+    keep = n => self(n) || (fits(info(n)) && (!nearOpts.own || owned(n))),
+    links = (x.links ?? []).filter(l => !self(l.n) && keep(l.n)),
+    combos = (x.combos ?? []).filter(c => c.cards.every(keep)),
+    more = (list, k, n) =>
+      list.length > n
+        ? `<p><button data-act="near-more" data-k="${k}">${nearOpts[k] ? 'En montrer moins' : `Voir plus (${N(list.length - n)})`}</button></p>`
+        : '',
+    cut = (list, k, n) => (nearOpts[k] ? list : list.slice(0, n)),
+    none = (all, text) => `<p class="sub">${all.length ? 'Rien à montrer avec ces filtres.' : text}</p>`,
+    down = name => `<p>${name} est injoignable pour le moment. Rouvre la carte dans un instant.</p>`,
+    state = n =>
+      inDeck(n) ? 'Dans le deck' : owned(n) ? 'Tu l’as' : info(n)?.eur != null ? E(info(n).eur) : 'Pas possédée';
+  const card1 = l => {
+    const i = ownedK(frontKey(l.n))[0] ?? asItem(info(l.n));
+    return `<button class="nc" data-act="near" data-k="${esc(frontKey(l.n))}"><span class="face">${pic(i)}</span><b>${esc(title(i))}</b><small>${state(l.n)}, dans ${N(Math.round(l.rate * 100))} % de ses decks</small></button>`;
+  };
+  const piece = n =>
+    self(n)
+      ? `<b>${esc(n)}</b>`
+      : info(n)
+        ? `<button class="lnk" data-act="near" data-k="${esc(frontKey(n))}">${esc(n)}</button> <small>(${state(n).toLowerCase()})</small>`
+        : esc(n);
+  return `${top(
+    `<button data-act="near-own" aria-pressed="${nearOpts.own}">Mes cartes seulement</button>${d && d.format !== 'casual' ? `<button data-act="near-id" aria-pressed="${B.id}" title="Autorisées dans le format et les couleurs du deck">Cartes légales seulement</button>` : ''}<button data-act="near-edhrec" aria-pressed="${pref.edhrec !== '0'}" title="Envoie à EDHREC le nom de la carte">Utiliser EDHREC</button>`,
+  )}
+  ${
+    pref.edhrec === '0'
+      ? ''
+      : `<h4>Souvent jouées avec elle</h4>${
+          !x.links
+            ? down('EDHREC')
+            : links.length
+              ? `<div class="ncs">${cut(links, 'cards', 12).map(card1).join('')}</div>${more(links, 'cards', 12)}`
+              : none(
+                  x.links,
+                  'Aucune carte ne lui est particulièrement associée : elle est trop rare, ou jouée partout.',
+                )
+        }`
+  }
+  <h4>Combos avec elle</h4>${
+    !x.combos
+      ? down('Commander Spellbook')
+      : combos.length
+        ? `<ul class="have">${cut(combos, 'combos', 5)
+            .map(
+              c =>
+                `<li>${c.cards.map(piece).join(' + ')}${c.also.length ? ` + ${esc(c.also.join(' + '))}` : ''}<br><small>${esc(c.gives.slice(0, 4).join(', '))}. <a href="https://commanderspellbook.com/combo/${esc(c.id)}/" target="_blank" rel="noopener noreferrer">Voir le combo</a></small></li>`,
+            )
+            .join('')}</ul>${more(combos, 'combos', 5)}`
+        : none(x.combos, 'Aucun combo connu.')
+  }
+  <p class="sub">D’après EDHREC et Commander Spellbook, donc surtout des decks Commander. Seul le nom de la carte leur est envoyé.</p>`;
+}
+/* Shows another card in the same dialog. */
+function openCard(k, y = 0) {
+  const own = ownedK(k)[0],
+    c = infoK(k) ?? named.get(k);
+  if (!own && !c) return false;
+  own ? cardDlg(own) : infoDlg(c);
+  dlg.scrollTop = y;
+  return true;
 }
 
 /* ---------- Manual add ---------- */
@@ -2427,7 +2555,10 @@ async function loadBest(d, q, pages) {
 async function loadNamed(names) {
   const missing = names.filter(n => !infoK(frontKey(n)) && !named.has(frontKey(n)));
   for (let k = 0; k < missing.length; k += 75) {
-    const got = await sf('/cards/collection', { identifiers: missing.slice(k, k + 75).map(name => ({ name })) });
+    // Scryfall only knows cards in two parts by the name of the first one.
+    const got = await sf('/cards/collection', {
+      identifiers: missing.slice(k, k + 75).map(n => ({ name: n.split(' // ')[0] })),
+    });
     for (const c of (got?.data || []).map(compact)) named.set(frontKey(c.n), c);
   }
   return names.map(n => infoK(frontKey(n)) ?? named.get(frontKey(n))).filter(Boolean);
@@ -3434,6 +3565,37 @@ const ACT = {
       ['main', 'side', 'cmd'].find(z => zones.includes(z)),
       null,
     );
+  },
+  near: el => {
+    const from = { k: dlgCard.k, y: dlg.scrollTop };
+    trail.push(from);
+    if (!openCard(el.dataset.k)) trail.pop();
+  },
+  'near-back': () => {
+    const { k, y } = trail.pop();
+    openCard(k, y);
+  },
+  'near-more': el => {
+    nearOpts[el.dataset.k] = !nearOpts[el.dataset.k];
+    paintNear();
+  },
+  'near-own': () => {
+    nearOpts.own = !nearOpts.own;
+    paintNear();
+  },
+  'near-id': () => {
+    if (deckTab === 'build') ACT['b-id']();
+    else B.id = !B.id;
+    paintNear();
+  },
+  'near-edhrec': () => {
+    if (page === 'deck' && deckTab === 'build' && B.src === 'sug') ACT['sug-edhrec']();
+    else {
+      pref.edhrec = pref.edhrec === '0' ? '1' : '0';
+      savePref();
+    }
+    paintNear();
+    loadNear();
   },
   'z-inc': el => moveCopy(dlgCard, null, el.dataset.z),
   'z-dec': el => moveCopy(dlgCard, el.dataset.z, null),

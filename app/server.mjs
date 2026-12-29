@@ -7,7 +7,7 @@ import { existsSync, mkdirSync, readFileSync, readdirSync, unlinkSync, writeFile
 import { networkInterfaces, hostname } from 'node:os';
 import { join } from 'node:path';
 import { cardPages, commanderPage } from './edhrec.mjs';
-import { findCombos } from './spellbook.mjs';
+import { cardCombos, findCombos } from './spellbook.mjs';
 
 const HERE = import.meta.dirname;
 const MAX_BODY = 30 * 1024 * 1024;
@@ -252,6 +252,7 @@ export async function startServer({
         if (path === '/api/state') return send(res, 200, db.state());
         if (path === '/api/cards') return send(res, 200, db.cards());
         if (path === '/api/app') return send(res, 200, appInfo(local));
+        if (path === '/api/combos') return relay(res, cardCombos(url.searchParams.get('card') ?? ''));
         if (path === '/api/edhrec') {
           const names = url.searchParams.getAll('card');
           return relay(res, names.length ? cardPages(names) : commanderPage(url.searchParams.getAll('commander')));

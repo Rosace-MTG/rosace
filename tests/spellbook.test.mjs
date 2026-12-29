@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { findCombos, readCombos } from '../app/spellbook.mjs';
+import { cardCombos, findCombos, readCombos } from '../app/spellbook.mjs';
 
 const combo = (id, ...names) => ({
   id,
@@ -44,4 +44,21 @@ test('sends the deck, once', async () => {
       ],
     },
   ]);
+});
+test('looks for the combos of a card', async () => {
+  const real = globalThis.fetch,
+    asked = [];
+  globalThis.fetch = async url => {
+    asked.push(new URL(url));
+    return asked.length > 1 ? new Response('', { status: 500 }) : Response.json({ results: [combo('1', 'A', 'B')] });
+  };
+  try {
+    assert.deepEqual((await cardCombos('Say "A"'))[0].cards, ['A', 'B']);
+    await cardCombos('Say "A"');
+    await assert.rejects(cardCombos('Other'));
+  } finally {
+    globalThis.fetch = real;
+  }
+  assert.equal(asked.length, 2);
+  assert.equal(asked[0].searchParams.get('q'), 'card="Say A"');
 });
