@@ -1255,6 +1255,24 @@ dialog #toast {
   width: min(380px, 100vw - 16px, (100vh - 16px) * 63 / 88);
   border-radius: 17px;
 }
+/* Grows out of its card, and shrinks back into it */
+#peek.big {
+  opacity: 0;
+  scale: 0.42;
+  transition:
+    scale 0.16s var(--ease),
+    opacity 0.16s,
+    display 0.16s allow-discrete,
+    overlay 0.16s allow-discrete;
+}
+#peek.big:popover-open {
+  opacity: 1;
+  scale: 1;
+  @starting-style {
+    opacity: 0;
+    scale: 0.42;
+  }
+}
 
 /* Dialogs */
 dialog {

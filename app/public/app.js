@@ -4751,50 +4751,69 @@ peek.id = 'peek';
 peek.alt = '';
 peek.popover = 'manual';
 document.body.append(peek);
-let peekOn = null,
-  peekTimer = 0;
+let peekOn = null, // The card shown, or about to be
+  peekTimer = 0,
+  peekWatch = 0;
 const peekOpen = () => peek.matches(':popover-open');
 function hidePeek() {
   clearTimeout(peekTimer);
+  clearInterval(peekWatch);
   peekOn = null;
   if (peekOpen()) peek.hidePopover();
 }
 function showPeek(src, big) {
   if (peek.getAttribute('src') !== src) peek.src = src;
   peek.classList.toggle('big', big);
-  if (!peekOpen()) peek.showPopover();
+  if (peekOpen()) return;
+  peek.showPopover();
+  // The card can go away without the pointer moving: list redrawn, window left…
+  clearInterval(peekWatch);
+  peekWatch = setInterval(() => (peekOn?.isConnected && peekOn.matches(':hover') ? 0 : hidePeek()), 150);
 }
+/* Grows out of the card, and shrinks back into it. */
 function zoomOn(el) {
   if (!el.isConnected) return hidePeek();
+  const box = el.getBoundingClientRect();
   showPeek(el.dataset.zoom, true);
-  const box = el.getBoundingClientRect(),
-    w = peek.offsetWidth,
+  const w = peek.offsetWidth,
+    h = peek.offsetHeight,
     right = box.right + 14,
-    left = box.left - 14 - w;
-  peek.style.left = (right + w <= innerWidth - 8 ? right : left >= 8 ? left : Math.max(8, innerWidth - w - 8)) + 'px';
-  peek.style.top =
-    Math.max(8, Math.min((box.top + box.bottom - peek.offsetHeight) / 2, innerHeight - peek.offsetHeight - 8)) + 'px';
+    left = box.left - 14 - w,
+    x = right + w <= innerWidth - 8 ? right : left >= 8 ? left : Math.max(8, innerWidth - w - 8),
+    y = Math.max(8, Math.min((box.top + box.bottom - h) / 2, innerHeight - h - 8));
+  peek.style.left = x + 'px';
+  peek.style.top = y + 'px';
+  peek.style.transformOrigin = `${(box.left + box.right) / 2 - x}px ${(box.top + box.bottom) / 2 - y}px`;
 }
 if (matchMedia('(hover:hover)').matches) {
+  let last = [-1, -1], // Last position of the pointer
+    rest = last; // Where it was when the wait started
   document.addEventListener('mousemove', e => {
+    const at = [e.clientX, e.clientY],
+      far = (a, b) => Math.hypot(a[0] - b[0], a[1] - b[1]);
+    // The browser also sends this event when the page moves under a still pointer.
+    if (!far(at, last)) return;
+    last = at;
     const x = !e.buttons && !document.body.matches('.dragging') && e.target.closest?.('[data-zoom],[data-img]');
     if (!x || !(x.dataset.zoom || x.dataset.img)) return hidePeek();
+    if (x !== peekOn) hidePeek();
     if (x.dataset.zoom) {
-      if (x === peekOn) return;
+      if (x === peekOn && (peekOpen() || far(at, rest) < 5)) return;
+      // Opens once the pointer rests: moving across the cards never enlarges one, nor hides its neighbors.
       clearTimeout(peekTimer);
+      rest = at;
       peekOn = x;
-      // Waits a little, so as not to flash cards the pointer only passes over.
-      peekTimer = setTimeout(zoomOn, peekOpen() ? 60 : 250, x);
+      peekTimer = setTimeout(zoomOn, 220, x);
       return;
     }
-    clearTimeout(peekTimer);
-    peekOn = null;
+    peekOn = x;
     showPeek(x.dataset.img, false);
     peek.style.left = (e.clientX + 280 > innerWidth ? e.clientX - 270 : e.clientX + 24) + 'px';
     peek.style.top = Math.max(8, Math.min(e.clientY - 120, innerHeight - 350)) + 'px';
   });
   for (const n of ['pointerdown', 'click', 'keydown', 'scroll']) document.addEventListener(n, hidePeek, true);
   document.documentElement.addEventListener('mouseleave', hidePeek);
+  addEventListener('blur', hidePeek);
 }
 document.addEventListener(
   'error',
