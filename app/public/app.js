@@ -1,6 +1,6 @@
 /* Collection Magic UI. Data lives in SQLite behind server.mjs; Scryfall provides images and card details. */
 
-import { canBeCommander, canPair, cardProblems, checkDeck } from './decks.js';
+import { canBeCommander, canPair, cardProblems, legality, checkDeck } from './decks.js';
 import { findMissing, FORMATS as FILE_FORMATS, printingKey, readCollection, toManaBoxCSV } from './importers.js';
 import { compileSearch, flags } from './search.js';
 import {
@@ -135,6 +135,21 @@ const FORMATS = [
   ['vintage', 'Vintage'],
   ['pauper', 'Pauper'],
   ['casual', 'Libre'],
+];
+/* The other formats whose legality is shown on the details of a card. Not Old School: it depends on the printing. */
+const MORE_FORMATS = [
+  ['duel', 'Duel Commander'],
+  ['paupercommander', 'Pauper Commander'],
+  ['predh', 'PreDH'],
+  ['oathbreaker', 'Oathbreaker'],
+  ['premodern', 'Premodern'],
+  ['penny', 'Penny Dreadful'],
+  ['standardbrawl', 'Standard Brawl'],
+  ['brawl', 'Brawl'],
+  ['alchemy', 'Alchemy'],
+  ['historic', 'Historic'],
+  ['timeless', 'Timeless'],
+  ['gladiator', 'Gladiator'],
 ];
 const label = (list, k) => list.find(x => x[0] === k)?.[1] ?? k ?? '';
 
@@ -1161,7 +1176,7 @@ function deckActions() {
 }
 function cardDlg(first) {
   face = 0;
-  dlgCard = isToken(first) ? null : { k: keyOf(first), n: first.name, c: card(first) };
+  dlgCard = isToken(first) ? null : { k: keyOf(first), n: first.name, c: card(first), id: first.id };
   const k = keyOf(first),
     focus = first.id;
   let last = first;
@@ -1174,12 +1189,12 @@ function cardDlg(first) {
       t = tr(cur),
       src = face ? (pref.img === 'card' && t?.imb) || c.imb : image(cur);
     const used = [...S.decks.values()].filter(d => d.cards.some(x => x.k === k));
-    return `<div class="sheet"><div class="big"><div class="face">${face ? '' : pic(cur, true)}${face && src ? `<img src="${esc(src)}" alt="">${fx(cur)}` : ''}</div>${c.imb ? '<button data-act="flip">Retourner</button>' : ''}</div>
+    return `${backBtn()}<div class="sheet"><div class="big"><div class="face">${face ? '' : pic(cur, true)}${face && src ? `<img src="${esc(src)}" alt="">${fx(cur)}` : ''}</div>${c.imb ? '<button data-act="flip">Retourner</button>' : ''}</div>
     <div><h2>${esc(title(cur))}</h2>${title(cur) !== cur.name ? `<p class="sub">${esc(cur.name)}</p>` : ''}<p>${pips(c.mc)} ${esc(t?.t || c.t || 'Infos Scryfall pas encore chargées')}${c.pt ? ' · ' + esc(c.pt) : ''}</p>
     ${t?.x || c.x ? `<p class="txt">${esc(t?.x || c.x)}</p>` : ''}
-    <p class="sub">${esc(cur.setn)}, n° ${esc(cur.num)}, ${esc(label(RAR, cur.rarity).toLowerCase())}. ${cur.price != null ? `Prix au scan ${E(cur.price)}` : 'Sans prix au scan'}${c.eur != null || c.eurf != null ? `, aujourd’hui ${E(price(cur))}` : ''}.${c.leg ? (c.leg.includes('commander') ? ' Jouable en Commander.' : isToken(cur) ? '' : ' Interdite ou hors format en Commander.') : ''}</p>
+    <p class="sub">${esc(cur.setn)}, n° ${esc(cur.num)}, ${esc(label(RAR, cur.rarity).toLowerCase())}. ${cur.price != null ? `Prix au scan ${E(cur.price)}` : 'Sans prix au scan'}${c.eur != null || c.eurf != null ? `, aujourd’hui ${E(price(cur))}` : ''}.</p>
     ${used.length ? `<p>Dans ${used.map(d => `<a href="#deck-${esc(d.id)}" data-act="close">${esc(d.name)}</a>`).join(', ')}</p>` : ''}
-    ${deckActions()}<div class="row">${page === 'deck' ? '' : `<button data-act="one-deck" data-id="${esc(cur.id)}">Ajouter à un deck</button>`}${/^https:\/\/scryfall\.com\//.test(c.url || '') ? `<a class="btn" href="${esc(c.url)}" target="_blank" rel="noopener noreferrer">Voir sur Scryfall</a>` : ''}</div></div></div>
+    ${deckActions()}${/^https:\/\/scryfall\.com\//.test(c.url || '') ? `<div class="row"><a class="btn" href="${esc(c.url)}" target="_blank" rel="noopener noreferrer">Voir sur Scryfall</a></div>` : ''}</div></div>${legalBox()}
     <h3>Où elle est rangée (${N(sum(all, i => i.qty))})</h3><div class="copies">${all
       .sort((a, b) => cmp(locName(a.loc), locName(b.loc)))
       .map(
@@ -1192,6 +1207,7 @@ function cardDlg(first) {
       .join('')}</div>${nearBox()}`;
   }, 'wide');
   loadNear();
+  freshen();
 }
 
 function infoDlg(i) {
@@ -1199,15 +1215,57 @@ function infoDlg(i) {
   dlgCard = { k: frontKey(i.n), n: i.n, c: i };
   liveDlg(() => {
     const src = face ? i.imb : i.img;
-    return `<div class="sheet"><div class="big"><div class="face">${src ? `<img src="${esc(src)}" alt="">` : ''}</div>${i.imb ? '<button data-act="flip">Retourner</button>' : ''}</div><div><h2>${esc(i.tr?.fr?.n || i.n)}</h2><p>${pips(i.mc)} ${esc(i.t)}${i.pt ? ' · ' + esc(i.pt) : ''}</p><p class="txt">${esc(i.x)}</p><p class="sub">Tu ne possèdes pas cette carte.${i.eur != null ? ` Environ ${E(i.eur)}.` : ''}</p>${deckActions()}${/^https:\/\/scryfall\.com\//.test(i.url || '') ? `<div class="row"><a class="btn" href="${esc(i.url)}" target="_blank" rel="noopener noreferrer">Voir sur Scryfall</a></div>` : ''}</div></div>${nearBox()}`;
+    return `${backBtn()}<div class="sheet"><div class="big"><div class="face">${src ? `<img src="${esc(src)}" alt="">` : ''}</div>${i.imb ? '<button data-act="flip">Retourner</button>' : ''}</div><div><h2>${esc(i.tr?.fr?.n || i.n)}</h2><p>${pips(i.mc)} ${esc(i.t)}${i.pt ? ' · ' + esc(i.pt) : ''}</p><p class="txt">${esc(i.x)}</p><p class="sub">Tu ne possèdes pas cette carte.${i.eur != null ? ` Environ ${E(i.eur)}.` : ''}</p>${deckActions()}${/^https:\/\/scryfall\.com\//.test(i.url || '') ? `<div class="row"><a class="btn" href="${esc(i.url)}" target="_blank" rel="noopener noreferrer">Voir sur Scryfall</a></div>` : ''}</div></div>${legalBox()}${nearBox()}`;
   }, 'wide');
   loadNear();
+  freshen();
+}
+
+/* ---------- Legality of a card ---------- */
+const LEGAL = {
+  legal: ['✓', 'Légale'],
+  limited: ['!', 'Limitée'],
+  banned: ['✕', 'Bannie'],
+  no: ['–', 'Non légale'],
+};
+const legalBox = () => (dlgCard ? `<section id="legal">${legalHtml()}</section>` : '');
+function legalHtml() {
+  const c = rulesK(dlgCard.k) ?? dlgCard.c,
+    cell = ([f, name]) => {
+      const s = legality(c, f),
+        // Restricted means one copy, but in Duel Commander it is about leading the deck.
+        text = s !== 'limited' ? LEGAL[s][1] : f === 'duel' ? 'Pas comme commandant' : 'Limitée à 1 exemplaire';
+      return `<li class="${s === 'legal' ? 'ok' : s}"><i aria-hidden="true">${LEGAL[s][0]}</i><span><b>${esc(name)}</b><small>${text}</small></span></li>`;
+    };
+  if (!c?.leg)
+    return '<h3>Légalité</h3><p class="sub">Pas encore connue : les infos Scryfall de cette carte ne sont pas chargées.</p>';
+  return `<h3>Légalité</h3><ul class="legal">${[...FORMATS.filter(f => f[0] !== 'casual'), ...MORE_FORMATS].map(cell).join('')}</ul>`;
+}
+/* Bans change: what is known of the card shown is refreshed when it is more than a week old. */
+async function freshen() {
+  if (!dlgCard) return;
+  const { k } = dlgCard,
+    old = [...new Set([...ownedK(k).map(i => i.sid), infoK(k)?.id])]
+      .map(id => cards.get(id))
+      .filter(c => c && !c.nf && Date.now() - (c.at || 0) > 7 * 864e5)
+      .slice(0, 75);
+  if (!old.length) return;
+  try {
+    const r = await sf('/cards/collection', { identifiers: old.map(c => ({ id: c.id })) });
+    await store((r?.data || []).map(compact).map(c => ({ ...c, tr: { ...cards.get(c.id)?.tr, ...c.tr } })));
+  } catch {
+    return; // What was known stays shown.
+  }
+  const el = $('#legal');
+  if (el && dlgCard?.k === k) el.innerHTML = legalHtml();
 }
 
 /* ---------- Suggestions around a card ---------- */
 const nears = new Map(), // card → { links, combos, info, busy, edhrec, spellbook }: null links or combos when unreachable
   nearOpts = { own: false, cards: false, combos: false };
-let trail = []; // Cards seen before this one in the same dialog, to go back
+let trail = []; // Cards seen before this one in the same dialog, to go back: { card, name, y: scroll position }
+const backBtn = () =>
+  trail.length ? `<button class="prev" data-act="near-back">← Retour à ${esc(trail.at(-1).name)}</button>` : '';
 const hasNear = () => dlgCard && !/\bBasic\b/.test(dlgCard.c?.t || '');
 const nearDeck = () => (page === 'deck' && S.decks.get(deckId)) || null;
 /* What goes well with the card shown. Within a deck, only what this deck may play, unless told otherwise. */
@@ -1257,8 +1315,7 @@ const nearBox = () => (hasNear() ? `<section id="near">${nearHtml()}</section>` 
 function nearHtml() {
   const x = nears.get(dlgCard.k),
     d = nearDeck(),
-    back = trail.length ? '<button data-act="near-back">← Carte précédente</button>' : '',
-    top = (more = '') => `<h3>Suggestions autour de cette carte</h3><div class="row">${back}${more}</div>`;
+    top = (more = '') => `<h3>Suggestions autour de cette carte</h3>${more && `<div class="row">${more}</div>`}`;
   if (!x || x.busy) return `${top()}<p role="status">Recherche des cartes et des combos…</p>`;
   const fits = d ? sugFilter(d) : c => suggestible(c, 'casual', null, false),
     info = n => rulesK(frontKey(n)) ?? x.info.get(frontKey(n)),
@@ -1319,12 +1376,12 @@ function nearHtml() {
   }
   <p class="sub">D’après EDHREC et Commander Spellbook, donc surtout des decks Commander. Seul le nom de la carte leur est envoyé.</p>`;
 }
-/* Shows another card in the same dialog. */
-function openCard(k, y = 0) {
-  const own = ownedK(k)[0],
-    c = infoK(k) ?? named.get(k);
-  if (!own && !c) return false;
-  own ? cardDlg(own) : infoDlg(c);
+/* Shows another card in the same dialog. id: copy to show, c: its details if it is not owned. */
+function openCard({ k, id, c }, y = 0) {
+  const own = S.items.get(id) ?? ownedK(k)[0],
+    info = infoK(k) ?? named.get(k) ?? c;
+  if (!own && !info?.n) return false;
+  own ? cardDlg(own) : infoDlg(info);
   dlg.scrollTop = y;
   return true;
 }
@@ -3430,7 +3487,6 @@ const ACT = {
     face ^= 1;
     dlgRender();
   },
-  'one-deck': el => addToDeck([S.items.get(el.dataset.id)]),
   inc: el => {
     const i = S.items.get(el.closest('[data-i]').dataset.i);
     apply({ items: { put: [{ ...i, qty: i.qty + 1 }] } });
@@ -3567,13 +3623,12 @@ const ACT = {
     );
   },
   near: el => {
-    const from = { k: dlgCard.k, y: dlg.scrollTop };
-    trail.push(from);
-    if (!openCard(el.dataset.k)) trail.pop();
+    trail.push({ card: dlgCard, name: $('h2', dlg).textContent, y: dlg.scrollTop });
+    if (!openCard({ k: el.dataset.k })) trail.pop();
   },
   'near-back': () => {
-    const { k, y } = trail.pop();
-    openCard(k, y);
+    const { card, y } = trail.pop();
+    openCard(card, y);
   },
   'near-more': el => {
     nearOpts[el.dataset.k] = !nearOpts[el.dataset.k];

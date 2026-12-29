@@ -43,7 +43,7 @@ The "Suggestions" view of the Build tab (`app/public/suggest.js`) says what a de
 - Themes, creature types or mechanics that keep coming back, are found in the text of the cards.
 - Cards usually played with the commander, or with the cards already chosen, come from EDHREC (`app/edhrec.mjs`). It has no official API, so this may break: suggestions then rely on Scryfall alone. The name of the commander and of ten cards at most are sent, and it can be turned off.
 - Combos that lack a single card come from [Commander Spellbook](https://commanderspellbook.com) (`app/spellbook.mjs`). The decklist is sent when the "Combos" view is opened.
-- The details of a card end with the cards often played with it and its combos. Opening them sends the name of this card to both sites.
+- The details of a card show the formats where it is legal, limited or banned, refreshed when they are more than a week old. They end with the cards often played with it and its combos. Opening them sends the name of this card to both sites.
 
 Without a commander, suggestions follow the colors of the cards chosen so far. Cards that are not legal in the deck can be shown too, with the reason in red.
 

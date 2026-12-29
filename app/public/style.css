@@ -702,6 +702,65 @@ dialog::backdrop {
   justify-content: center;
   z-index: 2;
 }
+.prev {
+  position: sticky;
+  top: 0;
+  z-index: 2;
+  display: block;
+  max-width: calc(100% - 60px);
+  margin-bottom: 12px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.legal {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(150px, 1fr));
+  gap: 6px;
+  margin: 8px 0 0;
+  padding: 0;
+  list-style: none;
+}
+.legal li {
+  --tone: var(--mut);
+  display: flex;
+  gap: 9px;
+  align-items: center;
+  padding: 6px 10px;
+  border: 1px solid var(--line);
+  border-radius: 8px;
+}
+.legal .ok {
+  --tone: var(--G);
+}
+.legal .limited {
+  --tone: var(--M);
+}
+.legal .banned {
+  --tone: var(--bad);
+}
+.legal i {
+  flex: 0 0 14px;
+  text-align: center;
+  color: var(--tone);
+  font-style: normal;
+  font-weight: 700;
+}
+.legal span {
+  display: grid;
+  line-height: 1.25;
+}
+.legal small {
+  color: var(--tone);
+}
+.legal .no b {
+  color: var(--mut);
+  font-weight: 400;
+}
+#legal {
+  margin-top: 18px;
+  padding-left: 14px;
+}
 dialog form,
 fieldset {
   display: grid;
