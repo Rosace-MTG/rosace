@@ -1,6 +1,6 @@
 /* Collection Magic UI. Data lives in SQLite behind server.mjs; Scryfall provides images and card details. */
 
-import { canBeCommander, cardProblems, checkDeck } from './decks.js';
+import { canBeCommander, canPair, cardProblems, checkDeck } from './decks.js';
 import { findMissing, FORMATS as FILE_FORMATS, printingKey, readCollection, toManaBoxCSV } from './importers.js';
 import { compileSearch, flags } from './search.js';
 
@@ -1117,8 +1117,39 @@ async function addToDeck(list) {
 
 /* ---------- Card details ---------- */
 let face = 0;
+/* Within a deck, the details of a card come with what can be done with it in this deck. */
+let dlgCard = null;
+function deckActions() {
+  const d = page === 'deck' && dlgCard && S.decks.get(deckId);
+  if (!d) return '';
+  const { k, c } = dlgCard,
+    rules = rulesK(k) ?? c,
+    n = z => d.cards.find(x => x.k === k && x.z === z)?.q || 0,
+    bad = cardProblems(rules, d.format, label(FORMATS, d.format), deckColors(d)),
+    zones = ZONES.filter(
+      ([z]) => n(z) || z !== 'cmd' || (d.format === 'commander' && rules?.t && canBeCommander(rules)),
+    ),
+    into = {
+      cmd: 'Choisir comme commandant',
+      main: 'Ajouter au deck',
+      side: 'Ajouter à la réserve',
+      maybe: 'Mettre à l’essai',
+    };
+  return `<div class="dacts"><b>Dans le deck ${esc(d.name)}</b>${bad.length ? `<p class="bad">${esc(bad.join(', '))}</p>` : ''}${zones
+    .filter(([z]) => n(z))
+    .map(
+      ([z, l]) =>
+        `<div class="row"><div class="stp"><button data-act="z-dec" data-z="${z}" aria-label="Un de moins, ${esc(l)}">−</button><b>${n(z)}</b><button data-act="z-inc" data-z="${z}" aria-label="Un de plus, ${esc(l)}">+</button></div><span>${esc(l)}</span></div>`,
+    )
+    .join('')}<div class="row">${zones
+    .filter(([z]) => !n(z))
+    .sort((a, b) => (b[0] === 'main') - (a[0] === 'main'))
+    .map(([z]) => `<button data-act="z-inc" data-z="${z}"${z === 'main' ? ' class="hot"' : ''}>${into[z]}</button>`)
+    .join('')}</div></div>`;
+}
 function cardDlg(first) {
   face = 0;
+  dlgCard = isToken(first) ? null : { k: keyOf(first), n: first.name, c: card(first) };
   const k = keyOf(first),
     focus = first.id;
   let last = first;
@@ -1136,7 +1167,7 @@ function cardDlg(first) {
     ${t?.x || c.x ? `<p class="txt">${esc(t?.x || c.x)}</p>` : ''}
     <p class="sub">${esc(cur.setn)}, n° ${esc(cur.num)}, ${esc(label(RAR, cur.rarity).toLowerCase())}. ${cur.price != null ? `Prix au scan ${E(cur.price)}` : 'Sans prix au scan'}${c.eur != null || c.eurf != null ? `, aujourd’hui ${E(price(cur))}` : ''}.${c.leg ? (c.leg.includes('commander') ? ' Jouable en Commander.' : isToken(cur) ? '' : ' Interdite ou hors format en Commander.') : ''}</p>
     ${used.length ? `<p>Dans ${used.map(d => `<a href="#deck-${esc(d.id)}" data-act="close">${esc(d.name)}</a>`).join(', ')}</p>` : ''}
-    <div class="row"><button data-act="one-deck" data-id="${esc(cur.id)}">Ajouter à un deck</button>${/^https:\/\/scryfall\.com\//.test(c.url || '') ? `<a class="btn" href="${esc(c.url)}" target="_blank" rel="noopener noreferrer">Voir sur Scryfall</a>` : ''}</div></div></div>
+    ${deckActions()}<div class="row">${page === 'deck' ? '' : `<button data-act="one-deck" data-id="${esc(cur.id)}">Ajouter à un deck</button>`}${/^https:\/\/scryfall\.com\//.test(c.url || '') ? `<a class="btn" href="${esc(c.url)}" target="_blank" rel="noopener noreferrer">Voir sur Scryfall</a>` : ''}</div></div></div>
     <h3>Où elle est rangée (${N(sum(all, i => i.qty))})</h3><div class="copies">${all
       .sort((a, b) => cmp(locName(a.loc), locName(b.loc)))
       .map(
@@ -1151,11 +1182,12 @@ function cardDlg(first) {
 }
 
 function infoDlg(i) {
-  dlgRender = null;
-  openDlg(
-    `<div class="sheet"><div class="big"><div class="face">${i.img ? `<img src="${esc(i.img)}" alt="">` : ''}</div></div><div><h2>${esc(i.tr?.fr?.n || i.n)}</h2><p>${pips(i.mc)} ${esc(i.t)}</p><p class="txt">${esc(i.x)}</p><p class="sub">Tu ne possèdes pas cette carte.${i.eur != null ? ` Environ ${E(i.eur)}.` : ''}</p></div></div>`,
-    'wide',
-  );
+  face = 0;
+  dlgCard = { k: frontKey(i.n), n: i.n, c: i };
+  liveDlg(() => {
+    const src = face ? i.imb : i.img;
+    return `<div class="sheet"><div class="big"><div class="face">${src ? `<img src="${esc(src)}" alt="">` : ''}</div>${i.imb ? '<button data-act="flip">Retourner</button>' : ''}</div><div><h2>${esc(i.tr?.fr?.n || i.n)}</h2><p>${pips(i.mc)} ${esc(i.t)}${i.pt ? ' · ' + esc(i.pt) : ''}</p><p class="txt">${esc(i.x)}</p><p class="sub">Tu ne possèdes pas cette carte.${i.eur != null ? ` Environ ${E(i.eur)}.` : ''}</p>${deckActions()}${/^https:\/\/scryfall\.com\//.test(i.url || '') ? `<div class="row"><a class="btn" href="${esc(i.url)}" target="_blank" rel="noopener noreferrer">Voir sur Scryfall</a></div>` : ''}</div></div>`;
+  }, 'wide');
 }
 
 /* ---------- Manual add ---------- */
@@ -1966,15 +1998,15 @@ function buildCtl(d, g) {
   const n = inDeck(d, g.key),
     have = g.qty,
     bad = cardProblems(rulesK(g.key) ?? card(g.rep), d.format, label(FORMATS, d.format), deckColors(d));
-  return `<div class="ctl">${n ? `<div class="stp"><button data-act="b-dec" aria-label="Un de moins">−</button><b>${n}</b><button data-act="b-inc" aria-label="Un de plus">+</button></div>` : ''}<small class="${n > have ? 'bad' : ''}">${!have ? 'Pas possédée' : n ? `${N(have)} en stock` : `${esc(where(g))}${have > 1 ? `, ×${N(have)}` : ''}`}</small>${bad.length ? `<small class="bad">${esc(bad.join(', '))}</small>` : ''}</div>`;
+  return `<div class="ctl"><div class="stp">${n ? `<button data-act="b-dec" aria-label="Un de moins">−</button><b>${n}</b>` : ''}<button data-act="b-inc" aria-label="${n ? 'Un de plus' : `Ajouter ${esc(title(g.rep))} au deck`}">+</button></div><small class="${n > have ? 'bad' : ''}">${!have ? 'Pas possédée' : n ? `${N(have)} en stock` : `${esc(where(g))}${have > 1 ? `, ×${N(have)}` : ''}`}</small>${bad.length ? `<small class="bad">${esc(bad.join(', '))}</small>` : ''}</div>`;
 }
 function buildTile(g) {
   const d = S.decks.get(deckId),
     n = inDeck(d, g.key),
     i = g.rep;
   if (!isPic())
-    return `<div class="bl card${n ? ' on' : ''}" data-b="${esc(g.key)}" data-img="${esc(image(i))}"><input type="checkbox" data-act="b-tog"${n ? ' checked' : ''} aria-label="Mettre ${esc(title(i))} dans le deck"><button class="lnk" data-act="b-see">${esc(title(i))}</button><span class="mc">${pips(card(i).mc)}</span>${buildCtl(d, g)}</div>`;
-  return `<article class="card${n ? ' on' : ''}" data-b="${esc(g.key)}"><button class="face" data-act="b-tog" aria-label="Mettre ${esc(title(i))} dans le deck">${pic(i)}</button><label class="ck"><input type="checkbox" data-act="b-tog"${n ? ' checked' : ''} aria-label="Mettre ${esc(title(i))} dans le deck"></label><button class="lnk nm" data-act="b-see">${esc(title(i))}</button>${buildCtl(d, g)}</article>`;
+    return `<div class="bl card${n ? ' on' : ''}" data-b="${esc(g.key)}" data-img="${esc(image(i))}"><button class="lnk" data-act="b-see">${esc(title(i))}</button><span class="mc">${pips(card(i).mc)}</span>${buildCtl(d, g)}</div>`;
+  return `<article class="card${n ? ' on' : ''}" data-b="${esc(g.key)}"><button class="face" data-act="b-see" aria-label="Détails de ${esc(title(i))}">${pic(i)}</button><button class="lnk nm" data-act="b-see">${esc(title(i))}</button>${buildCtl(d, g)}</article>`;
 }
 let bGroups = [];
 function buildList(d) {
@@ -2097,7 +2129,7 @@ async function searchBuild() {
   }
 }
 /* The deck next to the cards to choose from: one line per card, sorted by cost. */
-function sideDeck(d) {
+function drawSide(d) {
   const al = allocate(d),
     chk = checkOf(d),
     land = c => typeOfCard(infoK(c.k)) === 'Land',
@@ -2119,11 +2151,11 @@ function sideDeck(d) {
     ['Réserve', zone('side')],
     ['À l’essai', zone('maybe')],
   ].filter(x => x[1].length);
-  return `${spells.length ? curve(spells.map(c => [infoK(c.k).cmc, c.q])) : ''}${
+  $('#side-c').innerHTML = curve(spells.map(c => [infoK(c.k).cmc, c.q]));
+  $('#side-b').innerHTML =
     secs
       .map(([t, cs]) => `<h3>${esc(t)} <span>${N(sum(cs, c => c.q))}</span></h3>${cs.sort(order).map(row).join('')}`)
-      .join('') || '<p class="sub">Les cartes que tu choisis s’affichent ici.</p>'
-  }`;
+      .join('') || '<p class="sub">Les cartes que tu choisis s’affichent ici.</p>';
 }
 let sideOpen = null; // Open next to the cards on a wide screen, folded above them on a small one.
 function tabBuild(d) {
@@ -2132,7 +2164,10 @@ function tabBuild(d) {
     id = deckColors(d);
   feed = { list: g, tpl: buildTile };
   sideOpen ??= matchMedia('(min-width: 861px)').matches;
-  return `<div class="builder"><details class="side" id="side"${sideOpen ? ' open' : ''}><summary class="bcount" id="bcount">${bCount(d)}</summary><div id="side-b">${sideDeck(d)}</div></details><div>
+  return `<div class="builder"><aside class="side"><details id="side"${sideOpen ? ' open' : ''}><summary class="bcount" id="bcount">${bCount(d)}</summary><div id="side-c"></div><div id="side-b"></div></details>
+  <div id="drops">${ZONES.filter(([z]) => z !== 'cmd' || d.format === 'commander')
+    .map(([z, l]) => `<div data-drop="${z}">${esc(l)}</div>`)
+    .join('')}</div></aside><div class="pool">
   <div class="row vbar"><div class="seg" role="group" aria-label="Où chercher"><button data-act="b-src" data-k="own" aria-pressed="${!all}">Ma collection</button><button data-act="b-src" data-k="all" aria-pressed="${all}">Toutes les cartes</button></div></div>
   <div class="filters"><input id="b-q" type="search" placeholder="${all ? 'Chercher sur Scryfall' : 'Chercher dans ta collection'}, ex. t:elf mv<=2" value="${esc(B.q)}" aria-label="Chercher une carte à ajouter" autocomplete="off">${SYNTAX_BTN}
   <div class="chips" role="group" aria-label="Couleurs">${COLORS.map(([k, n]) => `<button data-act="b-col" data-k="${k}" aria-pressed="${B.col.includes(k)}"><i class="dot" data-c="${k}"></i>${n}</button>`).join('')}</div>
@@ -2155,8 +2190,8 @@ function tabBuild(d) {
           ? '<p class="sub" role="status">Recherche…</p>'
           : B.res.notes || ''
       : searchNotes(compile(B.q))
-  }${!all || g.length ? `<p class="sub">${pl(g.length, 'carte différente', 'cartes différentes')}. ${isPic() ? 'Touche une image pour la mettre dans le deck ou l’en retirer, son nom pour la voir en grand.' : 'Coche une carte pour la mettre dans le deck.'}</p>` : ''}
-  ${g.length ? `<div class="${isPic() ? 'grid dg' : 'lines'} build picking" id="list"></div>` : all && (!B.res || B.res.loading || B.res.notes) ? '' : `<p class="none">Aucune carte ${all ? '' : 'de ta collection '}ne correspond.</p>`}<div id="end"></div></div></div>`;
+  }${!all || g.length ? `<p class="sub">${pl(g.length, 'carte différente', 'cartes différentes')}. ${matchMedia('(hover:hover)').matches ? 'Fais glisser une carte vers le deck pour l’ajouter, clique dessus pour la voir en détail.' : 'Touche + pour ajouter une carte, ou la carte pour la voir en détail.'}</p>` : ''}
+  ${g.length ? `<div class="${isPic() ? 'grid dg' : 'lines'} build" id="list"></div>` : all && (!B.res || B.res.loading || B.res.notes) ? '' : `<p class="none">Aucune carte ${all ? '' : 'de ta collection '}ne correspond.</p>`}<div id="end"></div></div></div>`;
 }
 /* Redraws what depends on the decklist, without touching the cards to choose from. */
 function refreshBuild(k) {
@@ -2166,42 +2201,57 @@ function refreshBuild(k) {
     n = inDeck(d, k);
   if (box && g) {
     box.classList.toggle('on', n > 0);
-    $('input[type=checkbox]', box).checked = n > 0;
     $('.ctl', box).outerHTML = buildCtl(d, g);
   }
   $('#bcount').innerHTML = bCount(d);
-  $('#side-b').innerHTML = sideDeck(d);
+  drawSide(d);
   $('#dsum').innerHTML = deckLine(d);
   $('#dwarn').innerHTML = deckWarnings(d, checkOf(d));
   $('#dtabs').innerHTML = deckTabs(d, allocate(d));
 }
-function editSide(el, f) {
-  const { k, z } = el.closest('[data-k]').dataset,
-    d = S.decks.get(deckId);
-  // Removing a commander changes which cards are legal, hence the whole page.
-  apply({ decks: { put: [{ ...d, cards: editCard(d, k, z, f) }] } }, '', { quiet: z !== 'cmd' });
-  if (z !== 'cmd') refreshBuild(k);
-}
-function setBuild(el, f) {
+/* Moves one copy of a card between zones of the deck. Without "from" it is added, without "to" it is removed. */
+function moveCopy({ k, n, c }, from, to) {
+  if (from === to) return;
   const d = S.decks.get(deckId),
-    box = el.closest('[data-b]'),
-    g = bGroups.find(x => x.key === box.dataset.b);
-  let cs = d.cards.map(c => ({ ...c }));
-  const n = inDeck(d, g.key),
-    want = Math.max(0, f(n));
-  if (!want) cs = cs.filter(c => c.k !== g.key || c.z === 'maybe');
-  else {
-    const c = cs.find(c => c.k === g.key && c.z === 'main') ?? cs.find(c => c.k === g.key && c.z !== 'maybe');
-    if (c) c.q += want - n;
-    else cs.push({ k: g.key, n: g.rep.name, q: want, z: 'main' });
-    cs = cs.filter(c => c.q > 0);
+    cs = d.cards.map(x => ({ ...x })),
+    at = z => cs.find(x => x.k === k && x.z === z);
+  if (from && !at(from)) return;
+  if (from) at(from).q--;
+  if (to) {
+    // A new commander takes the place of the current one, unless they can lead the deck together.
+    const lead = cs.filter(x => x.z === 'cmd' && x.k !== k),
+      rules = rulesK(k) ?? c;
+    if (to === 'cmd' && !(lead.length === 1 && rules?.t && rulesK(lead[0].k) && canPair(rules, rulesK(lead[0].k))))
+      for (const x of lead) {
+        const o = cs.find(y => y.k === x.k && y.z === 'main');
+        o ? (o.q += x.q) : cs.push({ ...x, z: 'main' });
+        x.q = 0;
+      }
+    at(to) ? at(to).q++ : cs.push({ k, n, q: 1, z: to });
   }
   // A card found on Scryfall is only saved once it is used.
-  const c = seen.get(g.rep.sid);
-  if (want && c && !cards.has(c.id)) store([c]).catch(e => toast('Non enregistré : ' + e.message));
-  const lead = d.cards.some(c => c.k === g.key && c.z === 'cmd') && !want;
-  apply({ decks: { put: [{ ...d, cards: cs }] } }, '', { quiet: !lead });
-  if (!lead) refreshBuild(g.key);
+  if (c?.id && !cards.has(c.id)) store([c]).catch(e => toast('Non enregistré : ' + e.message));
+  // Another commander changes which cards are legal, hence the whole page.
+  const quiet = deckTab === 'build' && from !== 'cmd' && to !== 'cmd';
+  apply(
+    { decks: { put: [{ ...d, cards: cs.filter(x => x.q > 0) }] } },
+    cs.some(x => x.k === k && x.q > 0) ? '' : `${n} retirée du deck`,
+    { quiet },
+  );
+  if (!quiet) return;
+  refreshBuild(k);
+  if (dlg.open && dlgRender) dlgRender();
+}
+/* The card behind an element of the Build tab, and its zone when it comes from the decklist. */
+function builderCard(el) {
+  const b = el.closest('[data-b]'),
+    row = el.closest('.sd');
+  if (b) {
+    const g = bGroups.find(g => g.key === b.dataset.b);
+    return g && { k: g.key, n: card(g.rep).n || g.rep.name, c: card(g.rep), z: null };
+  }
+  const c = row && S.decks.get(deckId).cards.find(c => c.k === row.dataset.k && c.z === row.dataset.z);
+  return c ? { k: c.k, n: c.n, c: infoK(c.k), z: c.z } : null;
 }
 
 /* Pick tab: checklist of the cards to take out of the boxes, as images or as a list. */
@@ -2330,6 +2380,7 @@ function pageDeck(id) {
   <div class="row"><button data-act="${d.loc ? 'd-unmount' : 'd-mount'}">${d.loc ? 'Démonter le deck' : 'Monter le deck'}</button><button data-act="d-edit">Réglages du deck</button><button data-act="d-paste">Coller une liste</button><button data-act="d-copy">Copier la liste</button><button class="danger" data-act="d-del">Supprimer</button></div></div></section><div id="dwarn">${deckWarnings(d, chk)}</div>
   <div class="tabs" role="tablist" id="dtabs">${deckTabs(d, al)}</div>${deckTab === 'stats' ? '' : views}<div id="tab" style="--w:${+pref.dsize || 180}px">${body}</div>`;
   if (feed) startFeed(Math.max(keep, STEP));
+  if (deckTab === 'build') drawSide(d);
   if (sideY) $('#side-b')?.scrollTo(0, sideY);
   if (act && $(act[0])) {
     $(act[0]).focus();
@@ -2910,9 +2961,21 @@ const ACT = {
     sel.clear();
     setDeck(d, cs, `${pl(n, 'carte')} ${n > 1 ? 'retirées' : 'retirée'} de la liste du deck`);
   },
-  'b-tog': el => setBuild(el, n => (n ? 0 : 1)),
-  'b-inc': el => setBuild(el, n => n + 1),
-  'b-dec': el => setBuild(el, n => n - 1),
+  'b-inc': el => moveCopy(builderCard(el), null, 'main'),
+  'b-dec': el => {
+    const x = builderCard(el),
+      zones = S.decks
+        .get(deckId)
+        .cards.filter(c => c.k === x.k)
+        .map(c => c.z);
+    moveCopy(
+      x,
+      ['main', 'side', 'cmd'].find(z => zones.includes(z)),
+      null,
+    );
+  },
+  'z-inc': el => moveCopy(dlgCard, null, el.dataset.z),
+  'z-dec': el => moveCopy(dlgCard, el.dataset.z, null),
   'b-see': el => {
     const { rep } = bGroups.find(g => g.key === el.closest('[data-b]').dataset.b);
     rep.id ? cardDlg(rep) : infoDlg(card(rep));
@@ -2923,8 +2986,14 @@ const ACT = {
     render();
     searchBuild();
   },
-  's-inc': el => editSide(el, c => c.q++),
-  's-dec': el => editSide(el, c => c.q--),
+  's-inc': el => {
+    const x = builderCard(el);
+    moveCopy(x, null, x.z);
+  },
+  's-dec': el => {
+    const x = builderCard(el);
+    moveCopy(x, x.z, null);
+  },
   'b-col': el => {
     const k = el.dataset.k;
     B.col = B.col.includes(k) ? B.col.filter(x => x !== k) : [...B.col, k];
@@ -3303,6 +3372,79 @@ document.addEventListener('submit', async e => {
     }
   }
 });
+/* Building a deck by dragging: from the cards to a zone of the deck, between zones, or out of the deck.
+   Mouse and pen only: with touch the gesture scrolls, and the buttons do the same. */
+{
+  let from = null, // where the pointer went down
+    drag = null; // the card being dragged, once the pointer has moved enough
+  const over = e => {
+    const el = document.elementFromPoint(e.clientX, e.clientY);
+    return el?.closest('[data-drop]') ?? (drag.z ? el?.closest('.pool') : null);
+  };
+  // The click that ends the gesture must not open the card.
+  const muteClick = () => {
+    const mute = c => c.stopPropagation();
+    addEventListener('click', mute, { capture: true, once: true });
+    setTimeout(() => removeEventListener('click', mute, true));
+  };
+  const stop = () => {
+    from = null;
+    if (!drag) return;
+    drag.ghost.remove();
+    drag = null;
+    document.body.classList.remove('dragging', 'dragout');
+    $$('.over').forEach(x => x.classList.remove('over'));
+  };
+  document.addEventListener('pointerdown', e => {
+    if (
+      e.button ||
+      e.pointerType === 'touch' ||
+      !e.target.closest('.builder') ||
+      e.target.closest('.stp, .sd > button:not(.lnk)')
+    )
+      return;
+    const el = e.target.closest('[data-b], .sd');
+    if (el) from = { el, x: e.clientX, y: e.clientY };
+  });
+  document.addEventListener('pointermove', e => {
+    if (!from) return;
+    if (!e.buttons) return stop();
+    if (!drag) {
+      if (Math.hypot(e.clientX - from.x, e.clientY - from.y) < 6) return;
+      const x = builderCard(from.el);
+      if (!x) return stop();
+      const src = from.el.dataset.img || $('img', from.el)?.src,
+        ghost = document.createElement('div');
+      ghost.id = 'ghost';
+      ghost.innerHTML = `<b>${esc(x.n)}</b>${src ? `<img src="${esc(src)}" alt="">` : ''}`;
+      document.body.append(ghost);
+      drag = { ...x, ghost };
+      document.body.classList.add('dragging');
+      document.body.classList.toggle('dragout', !!x.z);
+      getSelection()?.removeAllRanges();
+    }
+    drag.ghost.style.translate = `${e.clientX}px ${e.clientY}px`;
+    const t = over(e);
+    $$('.over').forEach(x => x !== t && x.classList.remove('over'));
+    t?.classList.add('over');
+  });
+  document.addEventListener('pointerup', e => {
+    if (!drag) return stop();
+    const t = over(e),
+      x = drag;
+    stop();
+    muteClick();
+    if (t) moveCopy(x, x.z, t.dataset.drop ?? null);
+  });
+  document.addEventListener('pointercancel', stop);
+  document.addEventListener('keydown', e => {
+    if (e.key !== 'Escape' || !drag) return;
+    stop();
+    document.addEventListener('pointerup', muteClick, { once: true });
+  });
+  addEventListener('blur', stop);
+  document.addEventListener('dragstart', e => e.target.closest?.('.builder') && e.preventDefault());
+}
 /* 3D tilt: the card leans towards the pointer, and the light (hence the foil) follows it. */
 {
   const calm = matchMedia('(prefers-reduced-motion:reduce)');
@@ -3334,7 +3476,14 @@ document.addEventListener('submit', async e => {
   document.addEventListener('pointermove', e => {
     const t = e.target.closest?.('.face') ?? e.target.closest?.('.ck')?.parentElement.querySelector('.face');
     // With touch, only the large image in the card details tilts: elsewhere the gesture scrolls.
-    if (!t || !pref.tilt || t.closest('.peek') || (e.pointerType === 'touch' && !t.closest('.big'))) return off();
+    if (
+      !t ||
+      !pref.tilt ||
+      document.body.matches('.dragging') ||
+      t.closest('.peek') ||
+      (e.pointerType === 'touch' && !t.closest('.big'))
+    )
+      return off();
     if (t !== el) {
       off();
       el = t;
@@ -3360,7 +3509,7 @@ document.body.append(peek);
 if (matchMedia('(hover:hover)').matches)
   document.addEventListener('mousemove', e => {
     const x = e.target.closest?.('[data-img]'),
-      src = !dlg.open && x?.dataset.img;
+      src = !dlg.open && !document.body.matches('.dragging') && x?.dataset.img;
     peek.hidden = !src;
     if (!src) return;
     if (peek.getAttribute('src') !== src) peek.src = src;
