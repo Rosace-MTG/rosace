@@ -107,7 +107,7 @@ async function launch() {
   session.defaultSession.setPermissionRequestHandler((_, permission, allow) =>
     allow(permission === 'clipboard-sanitized-write'),
   );
-  buildMenu();
+  buildMenu(app.getLocale().split('-')[0]);
   openWindow();
   setTimeout(() => updater.check(), 4000);
   setInterval(() => updater.check(), 6 * 3600e3);
@@ -155,42 +155,84 @@ function openWindow() {
     } catch {}
     return { action: 'deny' };
   });
+  win.webContents.on('did-finish-load', async () => {
+    buildMenu(await win?.webContents.executeJavaScript('document.documentElement.lang').catch(() => ''));
+  });
   win.loadURL(`${server.url}/?key=${server.key}`);
 }
 
-function buildMenu() {
-  const isMac = process.platform === 'darwin';
+/* The menu speaks the language of the page, which knows the one chosen in the settings. */
+const MENU = {
+  fr: {
+    file: 'Fichier',
+    data: 'Ouvrir le dossier des données',
+    close: 'Fermer',
+    quit: 'Quitter',
+    edit: 'Édition',
+    undo: 'Annuler la saisie',
+    redo: 'Rétablir',
+    cut: 'Couper',
+    copy: 'Copier',
+    paste: 'Coller',
+    selectAll: 'Tout sélectionner',
+    view: 'Affichage',
+    reload: 'Recharger',
+    zoomIn: 'Agrandir',
+    zoomOut: 'Réduire',
+    resetZoom: 'Taille normale',
+    togglefullscreen: 'Plein écran',
+  },
+  en: {
+    file: 'File',
+    data: 'Open the data folder',
+    close: 'Close',
+    quit: 'Quit',
+    edit: 'Edit',
+    undo: 'Undo typing',
+    redo: 'Redo',
+    cut: 'Cut',
+    copy: 'Copy',
+    paste: 'Paste',
+    selectAll: 'Select all',
+    view: 'View',
+    reload: 'Reload',
+    zoomIn: 'Zoom in',
+    zoomOut: 'Zoom out',
+    resetZoom: 'Actual size',
+    togglefullscreen: 'Full screen',
+  },
+};
+function buildMenu(lang) {
+  const isMac = process.platform === 'darwin',
+    text = MENU[lang] ?? MENU.en,
+    item = role => ({ role, label: text[role] });
   Menu.setApplicationMenu(
     Menu.buildFromTemplate([
       ...(isMac ? [{ role: 'appMenu' }] : []),
       {
-        label: 'Fichier',
+        label: text.file,
         submenu: [
-          { label: 'Ouvrir le dossier des données', click: () => shell.openPath(join(HOME, 'data')) },
+          { label: text.data, click: () => shell.openPath(join(HOME, 'data')) },
           { type: 'separator' },
-          isMac ? { role: 'close', label: 'Fermer' } : { role: 'quit', label: 'Quitter' },
+          item(isMac ? 'close' : 'quit'),
         ],
       },
       {
-        label: 'Édition',
+        label: text.edit,
         submenu: [
-          { role: 'undo', label: 'Annuler la saisie' },
-          { role: 'redo', label: 'Rétablir' },
+          item('undo'),
+          item('redo'),
           { type: 'separator' },
-          { role: 'cut', label: 'Couper' },
-          { role: 'copy', label: 'Copier' },
-          { role: 'paste', label: 'Coller' },
-          { role: 'selectAll', label: 'Tout sélectionner' },
+          item('cut'),
+          item('copy'),
+          item('paste'),
+          item('selectAll'),
         ],
       },
       {
-        label: 'Affichage',
+        label: text.view,
         submenu: [
-          { role: 'reload', label: 'Recharger' },
-          { role: 'zoomIn', label: 'Agrandir' },
-          { role: 'zoomOut', label: 'Réduire' },
-          { role: 'resetZoom', label: 'Taille normale' },
-          { role: 'togglefullscreen', label: 'Plein écran' },
+          ...['reload', 'zoomIn', 'zoomOut', 'resetZoom', 'togglefullscreen'].map(item),
           ...(app.isPackaged ? [] : [{ role: 'toggleDevTools' }]),
         ],
       },
