@@ -33,6 +33,14 @@ Card searches accept the [Scryfall syntax](https://scryfall.com/docs/syntax), su
 
 In your collection, `is:foil` and `lang:` describe the copy you own. Keywords that rely on data only Scryfall has, such as `otag:` or `cube:`, are ignored with a message.
 
+## Shortcuts
+
+| Key      | Action                                                      |
+| -------- | ----------------------------------------------------------- |
+| `/`      | Search, from any page                                       |
+| Arrows   | Move between cards in a grid, or to the next card's details |
+| `Escape` | Close the open window or menu                               |
+
 ## Decks
 
 A deck is virtual, a plain list, until it is built: its cards are then stored together in a location. Construction rules (legality, color identity, copies, commanders) are in `app/public/decks.js`.
