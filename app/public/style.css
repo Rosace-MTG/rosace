@@ -523,7 +523,7 @@ progress::-moz-progress-bar {
   color: #fff;
   font-weight: 700;
 }
-#b-add {
+#b-imp {
   justify-content: center;
   margin-bottom: 10px;
   border: 0;
@@ -531,7 +531,7 @@ progress::-moz-progress-bar {
   color: #0d3b40;
   font-weight: 700;
 }
-#b-add:hover {
+#b-imp:hover {
   background: #dff0ee;
 }
 #quick {
@@ -946,6 +946,9 @@ button.face:hover {
 }
 .eur {
   font-variant-numeric: tabular-nums;
+  color: var(--ink);
+  font-size: 17px;
+  font-weight: 700;
 }
 .shiny {
   color: var(--gold);
@@ -2014,12 +2017,12 @@ a.deck:hover .art img {
 #dsum {
   display: flex;
   flex-wrap: wrap;
-  gap: 2px 14px;
+  gap: 2px 8px;
   align-items: center;
 }
 #dsum span:not(:last-child)::after {
   content: '·';
-  margin-left: 14px;
+  margin-left: 8px;
   opacity: 0.6;
 }
 #dtabs {
@@ -2033,6 +2036,10 @@ a.deck:hover .art img {
   padding: 9px 14px;
   border-radius: var(--r);
   background: var(--pan);
+}
+.warn > button {
+  justify-self: start;
+  margin-block: 4px;
 }
 .warn.hard {
   background: var(--badsoft);
@@ -2140,8 +2147,13 @@ a.deck:hover .art img {
   opacity: 1;
 }
 .dl small {
-  grid-column: 3/5;
+  grid-column: 3;
   margin-top: -5px;
+}
+.dl .eur {
+  grid-column: 4;
+  font-size: 16px;
+  text-align: right;
 }
 .dl select {
   grid-area: 1/5/3/6;
@@ -2859,11 +2871,11 @@ tr.ill {
     height: 26px;
   }
   #quick,
-  #b-imp,
   #b-rail {
     display: none;
   }
   .acts {
+    grid-auto-flow: column;
     padding: 0;
     border: 0;
   }
@@ -2904,14 +2916,14 @@ tr.ill {
   #nav a[aria-current] .ic {
     color: #ffb59f;
   }
-  #b-add {
+  #b-imp {
     width: 50px;
     height: 50px;
     margin: 0 auto;
     padding: 0;
     border-radius: 50%;
   }
-  #b-add span {
+  #b-imp span {
     display: none;
   }
   main {

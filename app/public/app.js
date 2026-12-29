@@ -198,7 +198,7 @@ const paintPrefs = () => {
 };
 paintPrefs();
 roomy.addEventListener('change', paintPrefs);
-const F0 = { q: '', loc: '', col: [], type: '', rar: '', set: '', foil: '', dup: '', sort: 'name' };
+const F0 = { q: '', loc: '', col: [], type: '', rar: '', set: '', foil: '', dup: '', last: '', sort: 'name' };
 let F = { ...F0, col: [] },
   sel = new Set(),
   selMode = false,
@@ -313,6 +313,7 @@ function apply(patch, msg, { keep = false, quiet = false } = {}) {
 function doUndo() {
   const p = undo.pop();
   if (!p) return;
+  F.last = '';
   apply(p, 'Annulé', { keep: true });
 }
 let tt;
@@ -834,6 +835,7 @@ function filtered() {
     out = [];
   for (const i of S.items.values()) {
     if (F.loc && i.loc !== F.loc) continue;
+    if (F.last && !F.last.has(i.id)) continue;
     if (F.rar && i.rarity !== F.rar) continue;
     if (F.set && i.setc !== F.set) continue;
     if (F.foil && (F.foil === 'normal') !== (i.foil === 'normal')) continue;
@@ -857,7 +859,7 @@ const SORTS = {
   name: ['Nom', (a, b) => cmp(title(a.rep), title(b.rep))],
   scan: ['Ordre du scan', (a, b) => (a.rep.added || '').localeCompare(b.rep.added || '')],
   recent: ['Ajout récent', (a, b) => (b.rep.added || '').localeCompare(a.rep.added || '')],
-  price: ['Prix unitaire', (a, b) => price(b.rep) - price(a.rep)],
+  price: ['Prix', (a, b) => price(b.rep) - price(a.rep)],
   value: ['Valeur totale', (a, b) => b.val - a.val],
   qty: ['Nombre d’exemplaires', (a, b) => b.qty - a.qty],
   cmc: ['Coût de mana', (a, b) => (card(a.rep).cmc ?? 99) - (card(b.rep).cmc ?? 99)],
@@ -894,7 +896,7 @@ function tile(g) {
   const i = g.rep;
   return `<article class="card${picked(g) ? ' on' : ''}" data-g="${esc(g.key)}"><button class="face" data-act="card" aria-label="${esc(title(i))}">${pic(i)}</button>
   <label class="ck"><input type="checkbox" data-act="pick"${picked(g) ? ' checked' : ''} aria-label="Sélectionner ${esc(title(i))}"></label>
-  ${g.qty > 1 ? `<span class="q">×${N(g.qty)}</span>` : ''}<b class="nm">${esc(title(i))}</b><small class="at" title="${esc(F.loc ? i.setn : where(g))}">${esc(F.loc ? i.setn : where(g))}</small><small class="eur">${E(price(i))}${i.foil !== 'normal' ? ` · <span class="shiny">${label(FOILS, i.foil).toLowerCase()}</span>` : ''}</small></article>`;
+  ${g.qty > 1 ? `<span class="q">×${N(g.qty)}</span>` : ''}<b class="nm">${esc(title(i))}</b><small class="eur">${E(price(i))}${i.foil !== 'normal' ? ` · <span class="shiny">${label(FOILS, i.foil).toLowerCase()}</span>` : ''}</small><small class="at" title="${esc(F.loc ? i.setn : where(g))}">${esc(F.loc ? i.setn : where(g))}</small></article>`;
 }
 /* A mana symbol: drawn for colors and tapping, written for the rest. */
 const pip = k =>
@@ -951,7 +953,7 @@ function startFeed(n) {
   );
   if ($('#end')) io.observe($('#end'));
 }
-const nFilters = () => ['type', 'rar', 'set', 'foil', 'dup'].filter(k => F[k]).length + F.col.length;
+const nFilters = () => ['last', 'type', 'rar', 'set', 'foil', 'dup'].filter(k => F[k]).length + F.col.length;
 const FOIL_F = [
     ['', 'Foil ou non'],
     ['foil', 'Foil seulement'],
@@ -966,6 +968,7 @@ const FOIL_F = [
 /* What narrows the list right now: each reason can be removed on its own. */
 function activeFilters(sets) {
   const l = [
+    ...(F.last ? [['last', '', 'Dernier import']] : []),
     ...F.col.map(k => ['col', k, label(COLORS, k)]),
     ...[
       ['type', TYPES],
@@ -981,7 +984,7 @@ function activeFilters(sets) {
     ? `<div class="active" role="status"><b>${pl(
         sum(groups, g => g.qty),
         'carte',
-      )}</b>${l.map(([k, v, t]) => `<button data-act="unfilter" data-k="${k}" data-v="${esc(v)}" aria-label="Retirer le filtre ${esc(t)}">${esc(t)}${ico('close')}</button>`).join('')}${l.length > (F.q.trim() ? 0 : 1) ? '<button class="ghost" data-act="clear-all">Tout effacer</button>' : ''}</div>`
+      )}${groups.some(g => g.val) ? ` · ${E(sum(groups, g => g.val))}` : ''}</b>${l.map(([k, v, t]) => `<button data-act="unfilter" data-k="${k}" data-v="${esc(v)}" aria-label="Retirer le filtre ${esc(t)}">${esc(t)}${ico('close')}</button>`).join('')}${l.length > (F.q.trim() ? 0 : 1) ? '<button class="ghost" data-act="clear-all">Tout effacer</button>' : ''}</div>`
     : '';
 }
 function noCards() {
@@ -1015,7 +1018,7 @@ function pageCards(soft) {
     l = S.locations.get(F.loc),
     all = l ? items().filter(i => i.loc === l.id) : items();
   const sets = [...new Map(items().map(i => [i.setc, i.setn]))].sort((a, b) => cmp(a[1], b[1])),
-    n = nFilters(),
+    inPanel = nFilters() - F.col.length - (F.last ? 1 : 0), // Filters set in the panel
     open = !!pref.filt,
     field = (text, html) => `<label>${text}${html}</label>`;
   const act = document.activeElement?.id === 'q' ? [$('#q').selectionStart, $('#q').selectionEnd] : null;
@@ -1029,7 +1032,7 @@ function pageCards(soft) {
   <section class="bar"><div class="tools">
     ${findBox('q', F.q, l ? `Chercher dans ${l.name}` : 'Nom, type, texte…', 'Rechercher une carte')}
     ${manaBar('color', F.col)}
-    <button data-act="filters" aria-expanded="${open}" aria-controls="filters" class="more" title="Filtres">${ico('filter')}<span>Filtres</span>${n - F.col.length ? `<b class="badge">${n - F.col.length}</b>` : ''}</button>
+    <button data-act="filters" aria-expanded="${open}" aria-controls="filters" class="more" title="Filtres">${ico('filter')}<span>Filtres</span>${inPanel ? `<b class="badge">${inPanel}</b>` : ''}</button>
     <select id="f-sort" data-f="sort" aria-label="Trier par">${opt(
       Object.entries(SORTS).map(([k, x]) => [k, x[0]]),
       F.sort,
@@ -1705,7 +1708,12 @@ async function findCards(q) {
   const r =
     (await sf(`/cards/search?q=${encodeURIComponent(nameQuery(q))}${base}`)) ??
     (await sf(`/cards/search?q=${encodeURIComponent(`lang:any "${clean}"`)}&include_multilingual=true${base}`));
-  return (r?.data || []).slice(0, 60).map(compact);
+  // The exact name first: "Counterspell" is not "The Countess of Counterspells"
+  const exact = c => [c.name, c.printed_name, ...c.name.split(' // ')].some(x => x && norm(x) === norm(clean));
+  return [...(r?.data || [])]
+    .sort((a, b) => exact(b) - exact(a))
+    .slice(0, 60)
+    .map(compact);
 }
 
 /* ---------- Import ---------- */
@@ -1816,6 +1824,21 @@ function importPlan() {
   }
   return { patch: { locations: { put: created }, items: { put, del } }, plus, minus, added, absent };
 }
+/* Updating locations adds back the cards that were moved to a location the file does not know. */
+function importedTwice() {
+  const bins = imp.bins.filter(b => b.on),
+    touched = new Set(bins.map(b => b.to)),
+    count = l => {
+      const m = new Map();
+      for (const i of l) m.set(printingKey(i) + '|' + i.foil, (m.get(printingKey(i) + '|' + i.foil) || 0) + i.qty);
+      return m;
+    },
+    now = count(items()),
+    kept = count(items().filter(i => !touched.has(i.loc)));
+  return sum([...count(bins.flatMap(b => b.rows))], ([k, n]) =>
+    Math.max(0, n + (kept.get(k) || 0) - Math.max(n, now.get(k) || 0)),
+  );
+}
 const rowItem = ({ bin, btype, ...r }, loc) => ({
   id: uid(),
   mbid: null,
@@ -1852,6 +1875,7 @@ function importHtml() {
       `la collection entière devient ce fichier. Tes decks sont gardés${imp.located ? '' : ', mais tes rangements actuels sont perdus'}.`,
     ],
   ];
+  const twice = imp.mode === 'sync' ? importedTwice() : 0;
   const note = imp.located
     ? now
       ? ''
@@ -1873,6 +1897,7 @@ function importHtml() {
   <fieldset><legend>Que faire de ces cartes</legend>${now ? modes.map(([k, a, b]) => `<label class="opt"><input type="radio" name="mode" value="${k}" data-act="imp-mode"${imp.mode === k ? ' checked' : ''}><span><b>${a}</b> : ${b}</span></label>`).join('') : ''}${note}</fieldset>
   <div class="scroll"><table class="bins"><thead><tr><th></th><th>Dans le fichier</th><th class="nr">Cartes</th><th>${imp.mode === 'missing' ? 'Ranger les nouvelles dans' : 'Ranger dans'}</th></tr></thead><tbody>${imp.bins.map(row).join('')}</tbody></table></div>
   <p class="sumup"><b>${N(now)} → ${N(now + p.plus - p.minus)} cartes</b> (${N(p.plus)} en plus, ${N(p.minus)} en moins)</p>
+  ${twice ? `<p class="warn">${pl(twice, 'carte')} du fichier ${twice > 1 ? 'sont déjà rangées' : 'est déjà rangée'} ailleurs dans ta collection, par exemple avec un deck monté. ${twice > 1 ? 'Elles seraient comptées' : 'Elle serait comptée'} deux fois. <button data-act="imp-missing">Compléter sans doublon</button></p>` : ''}
   ${p.absent ? `<p class="sub">${pl(p.absent, 'carte')} de ta collection ${p.absent > 1 ? 'ne sont pas' : 'n’est pas'} dans ce fichier. ${p.absent > 1 ? 'Elles sont gardées' : 'Elle est gardée'}.</p>` : ''}
   ${now && list.length ? `<details><summary>Voir les cartes ajoutées</summary><ul class="added">${list.join('')}${p.added.length > MAX_LISTED ? `<li>et ${N(p.added.length - MAX_LISTED)} autres lignes</li>` : ''}</ul></details>` : ''}
   <div class="row end"><button data-act="close">Annuler</button><button class="hot" data-act="imp-go"${p.plus + p.minus ? '' : ' disabled'}>Importer</button></div>`;
@@ -2365,6 +2390,8 @@ function place(d, al, c) {
   if (a.miss) o.push(a.miss < a.n ? pl(a.miss, 'manquante') : 'Manquante');
   return { t: o.join(', ') || 'Dans le deck', s: a.miss ? 'miss' : a.busy.length ? 'busy' : '' };
 }
+/* Price under a card of a deck. Nothing when it is not known, rather than 0 €. */
+const priceTag = (al, c) => (cprice(al, c) ? `<small class="eur">${E(cprice(al, c))}</small>` : '');
 const cprice = (al, c) => {
   const i = rep(al, c);
   return i ? price(i) : (infoK(c.k)?.eur ?? 0);
@@ -2476,7 +2503,7 @@ function deckCards(d, al, chk) {
           `<section class="sec wide">${secHead(t, cs)}<div class="grid dg">${cs
             .map(c => {
               const p = place(d, al, c);
-              return `<article class="card${cls(c)}" ${data(c)}><button class="face" data-act="d-card" aria-label="${esc(nameK(c))}">${cface(al, c)}${flag(p, c)}</button>${ck(cid(c), nameK(c))}${c.q > 1 ? `<span class="q">×${c.q}</span>` : ''}<b class="nm">${esc(nameK(c))}</b><small>${esc(p.t)}</small></article>`;
+              return `<article class="card${cls(c)}" ${data(c)}><button class="face" data-act="d-card" aria-label="${esc(nameK(c))}">${cface(al, c)}${flag(p, c)}</button>${ck(cid(c), nameK(c))}${c.q > 1 ? `<span class="q">×${c.q}</span>` : ''}<b class="nm">${esc(nameK(c))}</b>${priceTag(al, c)}<small>${esc(p.t)}</small></article>`;
             })
             .join('')}</div></section>`,
       )
@@ -2503,7 +2530,7 @@ function deckCards(d, al, chk) {
         `<section class="sec">${secHead(t, cs)}${cs
           .map(c => {
             const p = place(d, al, c);
-            return `<div class="dl${cls(c)}" ${data(c)} data-img="${esc(cimg(al, c))}"><input type="checkbox" data-act="pick"${sel.has(cid(c)) ? ' checked' : ''} aria-label="Sélectionner ${esc(nameK(c))}"><div class="stp"><button data-act="d-dec" aria-label="Retirer un ${esc(nameK(c))}">−</button><b>${c.q}</b><button data-act="d-inc" aria-label="Ajouter un ${esc(nameK(c))}">+</button></div><button class="lnk" data-act="d-card">${esc(nameK(c))}</button><span class="mc">${pips(infoK(c.k)?.mc)}</span><small${why(c) || p.s === 'miss' ? ' class="bad"' : ''}>${esc([why(c), p.t].filter(Boolean).join(' · '))}</small><select data-dz aria-label="Zone de ${esc(nameK(c))}">${opt(ZONES, c.z)}</select></div>`;
+            return `<div class="dl${cls(c)}" ${data(c)} data-img="${esc(cimg(al, c))}"><input type="checkbox" data-act="pick"${sel.has(cid(c)) ? ' checked' : ''} aria-label="Sélectionner ${esc(nameK(c))}"><div class="stp"><button data-act="d-dec" aria-label="Retirer un ${esc(nameK(c))}">−</button><b>${c.q}</b><button data-act="d-inc" aria-label="Ajouter un ${esc(nameK(c))}">+</button></div><button class="lnk" data-act="d-card">${esc(nameK(c))}</button><span class="mc">${pips(infoK(c.k)?.mc)}</span><small${why(c) || p.s === 'miss' ? ' class="bad"' : ''}>${esc([why(c), p.t].filter(Boolean).join(' · '))}</small>${priceTag(al, c)}<select data-dz aria-label="Zone de ${esc(nameK(c))}">${opt(ZONES, c.z)}</select></div>`;
           })
           .join('')}</section>`,
     )
@@ -2757,7 +2784,7 @@ function refreshBuild(k) {
       .catch(() => {});
   }
   drawSide(d);
-  $('#dsum').innerHTML = deckLine(d);
+  $('#dsum').innerHTML = deckLine(d, allocate(d));
   $('#dwarn').innerHTML = deckWarnings(d, checkOf(d));
   $('#dtabs').innerHTML = deckTabs(d, allocate(d));
 }
@@ -3262,10 +3289,11 @@ function tabMiss(d, al, display) {
   const cls = isPic() ? 'grid dg' : 'lines';
   return `${M.length ? `<div class="bcount"><b>${pl(missOf(al), 'carte')} à acheter</b><span>environ ${E(missCost(al))}, au prix du jour quand il est connu</span><button class="hot" data-act="d-copymiss">${ico('copy')}Copier la liste d’achat</button>${display}</div><div class="${cls}">${M.map(([c, q]) => row(faceK(c), infoK(c.k)?.img || '', nameK(c), q, infoK(c.k)?.eur != null ? E(infoK(c.k).eur) : 'Prix inconnu', `data-k="${esc(c.k)}"`)).join('')}</div>` : blank('check', 'Il ne te manque rien', 'Tu possèdes toutes les cartes de ce deck.')}`;
 }
-const deckLine = d => {
+const deckLine = (d, al) => {
   const n = deckSize(d),
-    goal = goalSize(d);
-  return `<span>${label(FORMATS, d.format)}</span><span${goal && n > goal && d.format === 'commander' ? ' class="bad"' : ''}><b>${N(n)}</b>${goal ? ` / ${goal}` : ''} ${n > 1 || goal ? 'cartes' : 'carte'}</span>${identity(d).length ? `<span>${dots(identity(d))}</span>` : ''}<span>${d.loc ? `Rangé dans <a href="#location-${esc(d.loc)}">${esc(locName(d.loc))}</a>` : 'Deck virtuel'}</span>`;
+    goal = goalSize(d),
+    worth = sum(played(d), c => c.q * cprice(al, c));
+  return `<span>${label(FORMATS, d.format)}</span><span${goal && n > goal && d.format === 'commander' ? ' class="bad"' : ''}><b>${N(n)}</b>${goal ? ` / ${goal}` : ''} ${n > 1 || goal ? 'cartes' : 'carte'}</span>${worth ? `<span title="Au prix du jour, cartes manquantes comprises">${E(worth)}</span>` : ''}${identity(d).length ? `<span>${dots(identity(d))}</span>` : ''}<span>${d.loc ? `Rangé dans <a href="#location-${esc(d.loc)}">${esc(locName(d.loc))}</a>` : 'Deck virtuel'}</span>`;
 };
 function deckTabs(d, al) {
   const nPick = sum([...al.values()], a => sum([...a.pick, ...a.busy], x => x[1])),
@@ -3365,7 +3393,7 @@ function pageDeck(id) {
                 )
             : `<div class="tools dfind">${findBox('d-q', DF.q, 'Chercher dans le deck', 'Chercher dans le deck')}${chk.problems.size ? `<button data-act="d-bad" class="danger" aria-pressed="${DF.bad}">${ico('alert')}Illégales<b class="badge">${N(chk.problems.size)}</b></button>` : ''}${display}<button data-act="selmode" aria-pressed="${selMode}" title="Sélectionner des cartes pour les déplacer ou les retirer">${ico('select')}<span>Sélectionner</span></button></div>${searchNotes(compile(DF.q))}${leg.length ? `<p class="row ask">${ico('spark')}Qui mène ce deck ? ${setCmdButtons(leg)}</p>` : ''}${deckCards(d, al, chk)}`;
   $('#main').innerHTML =
-    `<section class="dhead${slim ? ' slim' : ''}${art ? ' lit' : ''}">${art ? `<img class="art" src="${esc(art)}" alt="">` : ''}${cov && !slim ? `<div class="cov card${hero && sel.has(cid(cov)) ? ' on' : ''}${hero && chk.by.has(cid(cov)) ? ' ill' : ''}" ${hero ? `data-g="${esc(cid(cov))}" ` : ''}data-k="${esc(cov.k)}"><button class="face" data-act="d-card" aria-label="${esc(nameK(cov))}">${cface(al, cov)}${hero && chk.by.has(cid(cov)) ? '<span class="alert" aria-hidden="true">!</span>' : ''}</button>${hero ? ck(cid(cov), nameK(cov)) : ''}</div>` : ''}<div class="head"><a class="back" href="#decks">${ico('back')}Decks</a><h1>${esc(d.name)}</h1><p id="dsum">${deckLine(d)}</p></div>
+    `<section class="dhead${slim ? ' slim' : ''}${art ? ' lit' : ''}">${art ? `<img class="art" src="${esc(art)}" alt="">` : ''}${cov && !slim ? `<div class="cov card${hero && sel.has(cid(cov)) ? ' on' : ''}${hero && chk.by.has(cid(cov)) ? ' ill' : ''}" ${hero ? `data-g="${esc(cid(cov))}" ` : ''}data-k="${esc(cov.k)}"><button class="face" data-act="d-card" aria-label="${esc(nameK(cov))}">${cface(al, cov)}${hero && chk.by.has(cid(cov)) ? '<span class="alert" aria-hidden="true">!</span>' : ''}</button>${hero ? ck(cid(cov), nameK(cov)) : ''}</div>` : ''}<div class="head"><a class="back" href="#decks">${ico('back')}Decks</a><h1>${esc(d.name)}</h1><p id="dsum">${deckLine(d, al)}</p></div>
   <div class="row">${slim ? '' : `<button class="hot" data-act="tab" data-k="build">${ico('plus')}Ajouter des cartes</button>`}<button data-act="${d.loc ? 'd-unmount' : 'd-mount'}" title="${d.loc ? 'Rendre le deck virtuel et choisir où vont ses cartes' : 'Rassembler les cartes du deck dans un emplacement'}">${ico('box')}${d.loc ? 'Démonter' : 'Monter le deck'}</button>${menu(
     'Autres actions',
     `<button data-act="d-edit">${ico('edit')}Nom, format, rangement</button><button data-act="d-paste">${ico('paste')}Coller une liste</button><button data-act="d-copy">${ico('copy')}Copier la liste</button><hr><button class="danger" data-act="d-del">${ico('trash')}Supprimer le deck</button>`,
@@ -4010,6 +4038,10 @@ const ACT = {
     imp.mode = el.value;
     dlgRender();
   },
+  'imp-missing': () => {
+    imp.mode = 'missing';
+    dlgRender();
+  },
   'imp-on': el => {
     imp.bins[+el.dataset.n].on = el.checked;
     dlgRender();
@@ -4017,8 +4049,18 @@ const ACT = {
   'imp-go': () => {
     const p = importPlan();
     dlg.close();
-    apply(p.patch, `Import terminé : ${N(p.plus)} en plus, ${N(p.minus)} en moins`);
-    if (page !== 'locations') location.hash = '#cards';
+    const first = !S.items.size,
+      last = new Set(p.patch.items.put.filter(i => i.qty > (S.items.get(i.id)?.qty ?? 0)).map(i => i.id));
+    apply(
+      p.patch,
+      `${pl(p.plus, 'carte ajoutée', 'cartes ajoutées')}${p.minus ? `, ${pl(p.minus, 'retirée', 'retirées')}` : ''}`,
+    );
+    if (page !== 'locations') {
+      // Only the cards that came in, to check them and what they are worth
+      if (p.plus && !first) F = { ...F0, col: [], sort: F.sort, last };
+      if (location.hash === '#cards') render();
+      else location.hash = '#cards';
+    }
     sync();
   },
   'new-loc': async () => {

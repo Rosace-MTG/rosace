@@ -20,7 +20,11 @@ Later updates are installed from within the app.
 | ManaBox  | Yes, from binders |                                                                                 |
 | Moxfield | No                | Cards are identified by set code and collector number, then matched on Scryfall |
 
-The format is detected from the column names. To add one, describe it in `app/public/importers.js`.
+The format is detected from the column names. After an import, the list shows only the cards that came in, with their total value.
+
+Importing a newer export of the same binders updates them. If some of their cards now sit elsewhere, for instance with a built deck, the app warns that they would be counted twice.
+
+To add a format, describe it in `app/public/importers.js`.
 
 ## Search
 
