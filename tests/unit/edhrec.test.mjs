@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { cardPages, commanderPage, readPage, slugOf } from '../app/edhrec.mjs';
+import { cardPages, commanderPage, readPage, slugOf } from '../../app/edhrec.mjs';
 
 const card = (name, num_decks, potential_decks, synergy) => ({ name, num_decks, potential_decks, synergy });
 const page = (...cardviews) => ({

@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { cardCombos, findCombos, readCombos } from '../app/spellbook.mjs';
+import { cardCombos, findCombos, readCombos } from '../../app/spellbook.mjs';
 
 const combo = (id, ...names) => ({
   id,

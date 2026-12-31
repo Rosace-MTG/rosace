@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { findMissing, readCollection, toManaBoxCSV } from '../app/public/importers.js';
+import { findMissing, readCollection, toManaBoxCSV } from '../../app/public/importers.js';
 
 const MANABOX = `Binder Name,Binder Type,Name,Set code,Set name,Collector number,Foil,Rarity,Quantity,ManaBox ID,Scryfall ID,Purchase price,Misprint,Altered,Condition,Language,Purchase price currency,Added
 Box A,binder,"Adeliz, the Cinder Wind",DOM,Dominaria,190,normal,uncommon,1,1,aaa,0.18,false,false,near_mint,fr,EUR,2026-12-27T10:00:00.000Z

@@ -2,10 +2,10 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readdirSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
-import en from '../app/public/lang/en.js';
-import { pickLang, translate } from '../app/public/i18n.js';
+import en from '../../app/public/lang/en.js';
+import { pickLang, translate } from '../../app/public/i18n.js';
 
-const DIR = join(import.meta.dirname, '../app/public'),
+const DIR = join(import.meta.dirname, '../../app/public'),
   STRING = /'((?:[^'\\]|\\.)*)'/g,
   text = raw => raw.replace(/\\n/g, '\n').replace(/\\(.)/g, '$1');
 

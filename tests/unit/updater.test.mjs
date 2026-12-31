@@ -6,7 +6,7 @@ import { createRequire } from 'node:module';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 
-const { createUpdater, compareVersions, shellHash } = createRequire(import.meta.url)('../desktop/updater.cjs');
+const { createUpdater, compareVersions, shellHash } = createRequire(import.meta.url)('../../desktop/updater.cjs');
 const { publicKey, privateKey } = generateKeyPairSync('ed25519'),
   stranger = generateKeyPairSync('ed25519');
 const pem = publicKey.export({ type: 'spki', format: 'pem' }),

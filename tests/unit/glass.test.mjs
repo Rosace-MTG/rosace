@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { band, colorShares, deal, GLASS, hue, rose, strip } from '../app/public/glass.js';
+import { band, colorShares, deal, GLASS, hue, rose, strip } from '../../app/public/glass.js';
 
 const total = shares => shares.reduce((t, [, v]) => t + v, 0);
 
