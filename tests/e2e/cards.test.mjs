@@ -88,7 +88,7 @@ describe('add a card', () => {
     await eventually(() => assert.ok(site.calls.some(x => site.wait.path.test(x))));
 
     await page.fill('#find-q', 'Island');
-    await page.locator('[data-act=add-it][aria-label*=Island]').click();
+    await page.locator('[data-act=add-it][aria-label*=Island]').first().click();
     await holds(['1 Shock@Boîte', '1 Island@Boîte']);
     release();
     await page.keyboard.press('Escape');
@@ -158,8 +158,10 @@ describe('backup', () => {
   const items = [own('a', 'Shock', 'box', 4), own('c', 'Opt', 'binder', 1)];
 
   test('should restore exactly what was saved', async t => {
-    const { page, state, holds } = await openApp(t, { items }),
+    const wishes = [{ id: 'w', k: 'elf', n: 'Elf', q: 2, price: 1, added: '2026-01-01' }],
+      { page, state, holds, server } = await openApp(t, { items, wishes }),
       before = await state();
+    await server.api('/api/history', [{ day: '2026-01-02', worth: 12, copies: 5 }]);
     await page.click('#b-more');
     const [download] = await Promise.all([page.waitForEvent('download'), page.act('backup').click()]),
       backup = readFileSync(await download.path(), 'utf8');
@@ -173,8 +175,10 @@ describe('backup', () => {
     await page.ok();
 
     await holds(['4 Shock@Boîte', '1 Opt@Classeur']);
-    const { rev, ...now } = await state();
-    assert.deepEqual(now, { locations: before.locations, items: before.items, decks: before.decks });
+    const { rev, ...now } = await state(),
+      { rev: earlier, ...was } = before;
+    assert.deepEqual(now, was);
+    assert.match(backup, /"day":"2026-01-02"/);
   });
 
   for (const [what, text] of [

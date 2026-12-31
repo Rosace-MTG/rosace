@@ -14,13 +14,19 @@ describe('POST /api/patch', () => {
   test('should give back exactly what was saved', async t => {
     const { api } = await launch(t),
       item = row('a', "Lim-Dûl's Vault", 'box', 2, { price: 0.18, altered: 1 }),
-      d = deck('d', [entry('Shock', 4), entry('Opt', 1, 'side')], { loc: 'box' });
+      d = deck('d', [entry('Shock', 4), entry('Opt', 1, 'side')], { loc: 'box' }),
+      wish = { id: 'w', k: 'opt', n: 'Opt', q: 2, price: 0.5, added: '2026-01-01' };
 
-    await api('/api/patch', { locations: { put: [BOX] }, items: { put: [item] }, decks: { put: [d] } });
+    await api('/api/patch', {
+      locations: { put: [BOX] },
+      items: { put: [item] },
+      decks: { put: [d] },
+      wishes: { put: [wish] },
+    });
 
     const { rev, ...saved } = await api('/api/state');
     assert.equal(rev, 1);
-    assert.deepEqual(saved, { locations: [BOX], items: [item], decks: [d] });
+    assert.deepEqual(saved, { locations: [BOX], items: [item], decks: [d], wishes: [wish] });
   });
 
   for (const [what, patch] of [
@@ -34,6 +40,7 @@ describe('POST /api/patch', () => {
     ['a deck that is not a list', { decks: { put: [deck('d', { a: 1 })] } }],
     ['a deck with no copy of a card', { decks: { put: [deck('d', [entry('Shock', 0)])] } }],
     ['a deck with an unknown zone', { decks: { put: [deck('d', [entry('Shock', 1, 'attic')])] } }],
+    ['a wish for no copy', { wishes: { put: [{ id: 'w', k: 'opt', n: 'Opt', q: 0 }] } }],
     ['an empty row', { items: { put: [null] } }],
     ['rows that are not a list', { items: { put: 'abc' } }],
   ])
@@ -45,7 +52,7 @@ describe('POST /api/patch', () => {
         status(400),
       );
 
-      assert.deepEqual(await api('/api/state'), { rev: 0, locations: [], items: [], decks: [] });
+      assert.deepEqual(await api('/api/state'), { rev: 0, locations: [], items: [], decks: [], wishes: [] });
     });
 
   test('should refuse to delete a location that still holds cards', async t => {
@@ -151,4 +158,72 @@ describe('other sites', () => {
       await assert.rejects(api(path, body), status(502));
     });
   }
+});
+
+test('should open the database of an earlier version and keep its cards', async t => {
+  const { api, dataDir, close } = await launch(t);
+  await api('/api/patch', { locations: { put: [BOX] }, items: { put: [row('a', 'Shock', 'box', 2)] } });
+  await close();
+  const db = new DatabaseSync(join(dataDir, 'collection.db'));
+  db.exec(
+    'ALTER TABLE items DROP COLUMN lent; ALTER TABLE items DROP COLUMN lentat; ALTER TABLE items DROP COLUMN home',
+  );
+  db.exec('DROP TABLE wishes; DROP TABLE history');
+  db.close();
+
+  const again = await launch(t, { dataDir });
+
+  assert.deepEqual((await again.api('/api/state')).items, [row('a', 'Shock', 'box', 2)]);
+  await again.api('/api/patch', { items: { put: [row('a', 'Shock', 'box', 2, { lent: 'Léa' })] } });
+  assert.equal((await again.api('/api/state')).items[0].lent, 'Léa');
+});
+
+describe('/api/history', () => {
+  const day = (d, worth, prices) => ({ day: d, worth, copies: 1, ...(prices && { prices }) }),
+    at = (api, today) => api('/api/history?today=' + today);
+
+  test('should compare with the prices of a month ago', async t => {
+    const { api } = await launch(t);
+    await api('/api/history', [
+      day('2026-01-01', 1, { a: 1 }),
+      day('2026-01-20', 2, { a: 2 }),
+      day('2026-02-05', 3, { a: 3 }),
+    ]);
+
+    const { days, past } = await at(api, '2026-02-05');
+
+    assert.deepEqual(days.map(d => d.worth), [1, 2, 3]); // prettier-ignore
+    assert.deepEqual(past, { day: '2026-01-01', prices: { a: 1 } });
+  });
+  test('should compare with the oldest prices when there is less than a month of them', async t => {
+    const { api } = await launch(t);
+    await api('/api/history', [day('2026-01-20', 2, { a: 2 }), day('2026-01-25', 3, { a: 3 })]);
+
+    assert.equal((await at(api, '2026-01-25')).past.day, '2026-01-20');
+    assert.equal((await at(api, '2026-01-20')).past, null);
+  });
+  test('should forget the prices after 40 days, but not what the collection was worth', async t => {
+    const { api } = await launch(t);
+    await api('/api/history', [day('2026-01-01', 1, { a: 1 })]);
+    await api('/api/history', [day('2026-03-01', 3, { a: 3 })]);
+
+    const { days, past } = await at(api, '2026-03-01');
+
+    assert.equal(days.length, 2);
+    assert.equal(past, null);
+  });
+  test('should only fill the days that are missing when they come without prices', async t => {
+    const { api } = await launch(t);
+    await api('/api/history', [day('2026-01-02', 5, { a: 5 })]);
+
+    await api('/api/history', [day('2026-01-01', 1), day('2026-01-02', 99)]);
+
+    assert.deepEqual((await at(api, '2026-01-02')).days.map(d => d.worth), [1, 5]); // prettier-ignore
+  });
+  test('should refuse days that make no sense', async t => {
+    const { api } = await launch(t);
+
+    for (const bad of [{ day: 'x', worth: 1, copies: 1 }, { day: '2026-01-01', worth: 'x', copies: 1 }, null])
+      await assert.rejects(api('/api/history', [bad]), status(400));
+  });
 });

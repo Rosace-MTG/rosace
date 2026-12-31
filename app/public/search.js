@@ -60,6 +60,9 @@ const IS = {
   fetchland: v => /Land/.test(front(v)) && /pay 1 life, sacrifice .*search your library/i.test(v.c.x || ''),
   shockland: v => /Land/.test(front(v)) && /you may pay 2 life\. If you don't/i.test(v.c.x || ''),
   token: v => v.token,
+  free: v => v.free,
+  used: v => v.used,
+  lent: v => v.lent,
   split: layout('split'),
   flip: layout('flip'),
   transform: layout('transform'),
@@ -341,7 +344,7 @@ function tokenize(q) {
 
 /**
  * Compiles a search. Cards are given as views: { c: Scryfall data, names, types, texts, set, num, lang, foil,
- * rarity, eur, token, nameText, words }, where words() is the text searched by terms without a keyword.
+ * rarity, eur, token, free, used, lent, nameText, words }, where words() is the text searched by terms without a keyword.
  * test:     whether a card matches
  * inName:   whether the plain words are all in the name, to show these cards first
  * advanced: whether the search uses the syntax, rather than plain words only

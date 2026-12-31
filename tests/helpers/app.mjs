@@ -33,7 +33,13 @@ const scryfall = (name, lang = 'en') => ({
   legalities: { commander: 'legal', modern: 'legal' },
   released_at: '2026-01-01',
   layout: 'normal',
+  ...(name === 'Boss' && { game_changer: true }),
+  ...(name === 'Elf' && {
+    all_parts: [{ id: 't', component: 'token', name: 'Saproling', type_line: 'Token Creature — Saproling' }],
+  }),
 });
+/* The same card in another set. */
+const reprint = name => ({ ...scryfall(name), id: 's2-' + name, set: 'alt', set_name: 'Autre édition' });
 function answer(url, body) {
   if (url.pathname === '/cards/collection') {
     const ask = id =>
@@ -42,7 +48,9 @@ function answer(url, body) {
   }
   if (url.pathname === '/cards/search') {
     const q = url.searchParams.get('q').toLowerCase(),
-      data = NAMES.filter(n => q.includes(n.toLowerCase())).map(n => scryfall(n));
+      data = NAMES.filter(n => q.includes(n.toLowerCase())).flatMap(n =>
+        url.searchParams.get('unique') === 'prints' ? [scryfall(n), reprint(n)] : [scryfall(n)],
+      );
     return data.length ? { data, total_cards: data.length } : null;
   }
   if (url.pathname === '/sets') return { data: [{ code: 'tst', name: 'Test', card_count: 9 }] };
@@ -80,9 +88,17 @@ export async function eventually(check, ms = 6000) {
  * Opens the app with some cards and decks. The test fails if the page has an error, whatever else it checks.
  * holds(items) / holdsDecks(texts): the server ends up with exactly this
  */
-export async function openApp(t, { items = [], decks = [], locations = BOXES, locale = 'fr-FR', hash = '' } = {}) {
+export async function openApp(
+  t,
+  { items = [], decks = [], wishes = [], locations = BOXES, locale = 'fr-FR', hash = '' } = {},
+) {
   const server = await launch(t);
-  await server.api('/api/patch', { locations: { put: locations }, items: { put: items }, decks: { put: decks } });
+  await server.api('/api/patch', {
+    locations: { put: locations },
+    items: { put: items },
+    decks: { put: decks },
+    wishes: { put: wishes },
+  });
   const site = { down: false, wait: null, calls: [] };
   async function device() {
     const context = await (await chrome()).newContext({ locale, viewport: { width: 1300, height: 900 } }),

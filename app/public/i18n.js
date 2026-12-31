@@ -35,10 +35,12 @@ export const $t = (text, ...values) => translate(TABLES[LANG], text, values);
 const nf = new Intl.NumberFormat(locale),
   decimals = new Intl.NumberFormat(locale, { minimumFractionDigits: 2, maximumFractionDigits: 2 }),
   eurf = new Intl.NumberFormat(locale, { style: 'currency', currency: 'EUR' }),
+  df = new Intl.DateTimeFormat(locale, { day: 'numeric', month: 'short', year: 'numeric' }),
   plurals = new Intl.PluralRules(LANG);
 export const N = n => nf.format(n),
   N2 = n => decimals.format(n),
-  E = n => eurf.format(n);
+  E = n => eurf.format(n),
+  D = day => df.format(new Date(day));
 /* A number and its noun: pl(3, 'carte') is "3 cartes", pl(3, 'jeu', 'jeux') is "3 jeux". */
 export const pl = (n, one, many = one + 's') => `${N(n)} ${$t(plurals.select(Math.abs(n)) === 'one' ? one : many)}`;
 export const cmp = new Intl.Collator(LANG, { numeric: true, sensitivity: 'base' }).compare;

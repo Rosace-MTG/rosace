@@ -1,6 +1,6 @@
 # Rosace
 
-Desktop app for Windows and macOS to manage a Magic: The Gathering collection exported from [ManaBox](https://manabox.app) or [Moxfield](https://moxfield.com): browse cards as images, find where each one is stored, build decks from what you own and explore statistics. The interface is in English or French, following the system language unless one is chosen in the settings.
+Desktop app for Windows and macOS to manage a Magic: The Gathering collection exported from [ManaBox](https://manabox.app) or [Moxfield](https://moxfield.com): browse cards as images, find where each one is stored, build decks from what you own, know what is left to buy, who borrowed what and how prices move. The interface is in English or French, following the system language unless one is chosen in the settings.
 
 It used to be called Collection Magic: the data folder still carries that name.
 
@@ -39,13 +39,17 @@ Card searches accept the [Scryfall syntax](https://scryfall.com/docs/syntax), su
 
 In your collection, `is:foil` and `lang:` describe the copy you own. Keywords that rely on data only Scryfall has, such as `otag:` or `cube:`, are ignored with a message.
 
+`is:free` finds the cards that no assembled deck uses and nobody borrowed; `is:used` and `is:lent` find the others.
+
 ## Shortcuts
 
-| Key      | Action                                                      |
-| -------- | ----------------------------------------------------------- |
-| `/`      | Search, from any page                                       |
-| Arrows   | Move between cards in a grid, or to the next card's details |
-| `Escape` | Close the open window or menu                               |
+| Key                 | Action                                                                        |
+| ------------------- | ----------------------------------------------------------------------------- |
+| `Ctrl+K` or `Cmd+K` | Find a card, a deck, a location or an action, from any page                   |
+| `/`                 | Search in the page, or anywhere on the pages that have no search of their own |
+| `Ctrl+Z`            | Undo                                                                          |
+| Arrows              | Move between cards in a grid, or to the next card's details                   |
+| `Escape`            | Close the open window or menu                                                 |
 
 ## Decks
 
@@ -60,7 +64,19 @@ The "Suggestions" view of the Build tab (`app/public/suggest.js`) says what a de
 - The details of a card show its printings: those owned with where they are, or all of them (Scryfall), by illustration, full art or borderless.
 - The details of a card show the formats where it is legal, limited or banned, refreshed when they are more than a week old. They end with the cards often played with it and its combos. Opening them sends the name of this card to both sites.
 
+When the list of an assembled deck changes, its "To move" tab says which cards to fetch and which ones to put away. Cards remember where they were before joining a deck, so they can go back there.
+
+The Analysis tab counts the [Game Changers](https://scryfall.com/search?q=is%3Agamechanger) of a Commander deck, draws opening hands and lists the tokens to bring.
+
 Without a commander, suggestions follow the colors of the cards chosen so far. Cards that are not legal in the deck can be shown too, with the reason in red.
+
+## Shopping, loans and prices
+
+- **Shopping** adds up what the decks are missing, with the cards noted by hand. By default one card serves several decks in turn; "One copy per deck" counts what it takes to keep them all assembled. Cards ticked as received join the collection, directly with the deck waiting for them.
+- **Loans**: a lent card stays in the collection, but decks no longer count on it. The Locations page lists who has what.
+- **Prices** are refreshed once a day when the app opens (this can be turned off in the settings). The value of the collection is noted each day, and Statistics shows its curve with the cards that moved most in about a month. Prices of single cards are kept for 40 days.
+
+The rules are in `app/public/collection.js` and `app/public/insight.js`.
 
 ## Data
 

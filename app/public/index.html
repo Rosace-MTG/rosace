@@ -36,6 +36,11 @@
         <path d="M14.7 20v-6" />
         <path d="M20 20V8" />
       </symbol>
+      <symbol id="i-cart" viewBox="0 0 24 24">
+        <path d="M3 4.500h2.200l2.300 10.500h10l2.200-7.500H6" />
+        <circle cx="9" cy="19" r="1.4" />
+        <circle cx="16.5" cy="19" r="1.4" />
+      </symbol>
       <symbol id="i-plus" viewBox="0 0 24 24">
         <path d="M12 5v14" />
         <path d="M5 12h14" />
@@ -309,6 +314,9 @@
           <path d="M4 106V46Q6 18 40 3Q74 18 76 46V106z" fill="none" stroke="#f5ecd8" stroke-width="5" /></svg
         ><span>Rosace</span></a
       >
+      <button id="b-go" data-act="find-all" title="Tout chercher">
+        <svg class="ic" aria-hidden="true"><use href="#i-search" /></svg><span>Tout chercher</span><kbd></kbd>
+      </button>
       <nav id="nav" aria-label="Pages">
         <button id="b-imp" data-act="import" title="Importer un export ManaBox ou Moxfield (CSV)">
           <svg class="ic" aria-hidden="true"><use href="#i-import" /></svg><span>Importer</span>
@@ -321,6 +329,9 @@
         >
         <a href="#decks" title="Decks"
           ><svg class="ic" aria-hidden="true"><use href="#i-deck" /></svg><span>Decks</span></a
+        >
+        <a href="#shop" title="Achats"
+          ><svg class="ic" aria-hidden="true"><use href="#i-cart" /></svg><span>Achats</span></a
         >
         <a href="#stats" title="Statistiques"
           ><svg class="ic" aria-hidden="true"><use href="#i-chart" /></svg><span>Statistiques</span></a

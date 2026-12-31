@@ -82,9 +82,10 @@ const HEADERS = [
 const TITLE =
   /^(creatures?|lands?|instants?|sorcer(y|ies)|artifacts?|enchantments?|planeswalkers?|battles?|spells?|terrains?|ephemeres?|rituels?|artefacts?|enchantements?|batailles?|sorts?)$/;
 const LINE =
-  /^(?:(\d+)\s*x?\s+)?(.+?)(?:\s+[([][A-Za-z0-9_]{2,6}[)\]](?:\s+[\w★†-]+)?)?(?:\s+\*[A-Z]+\*)*(?:\s+[#^].*)?$/;
+  /^(?:(\d+)\s*x?\s+)?(.+?)(?:\s+[([]([A-Za-z0-9_]{2,6})[)\]](?:\s+([\w★†-]+))?)?((?:\s+\*[A-Z]+\*)*)(?:\s+[#^].*)?$/;
 
-/* Reads a decklist (Moxfield, Arena, MTGO…): [{ q, n, z }], in the order of the text. */
+/* Reads a decklist (Moxfield, Arena, MTGO…): [{ q, n, z }], in the order of the text.
+   set, num and foil tell the printing, when the line has them. */
 export function parseDecklist(text) {
   let zone = 'main';
   const out = [];
@@ -111,7 +112,14 @@ export function parseDecklist(text) {
     const m = LINE.exec(s);
     if (!m || (!m[1] && !out.length && /^(about|name)\b/i.test(s))) continue;
     if (m[1] && !+m[1]) continue;
-    out.push({ q: +(m[1] || 1), n: m[2].trim(), z });
+    out.push({
+      q: +(m[1] || 1),
+      n: m[2].trim(),
+      z,
+      ...(m[3] && { set: m[3] }),
+      ...(m[4] && { num: m[4] }),
+      ...(/\*F\*/.test(m[5]) ? { foil: 'foil' } : /\*E\*/.test(m[5]) && { foil: 'etched' }),
+    });
   }
   return out;
 }

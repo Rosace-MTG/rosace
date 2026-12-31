@@ -34,7 +34,11 @@ const COLUMNS = {
     'signed',
     'proxy',
     'added',
+    'lent',
+    'lentat',
+    'home',
   ],
+  wishes: ['id', 'k', 'n', 'q', 'price', 'added'],
   decks: ['id', 'name', 'format', 'loc', 'note', 'cards', 'created'],
 };
 const CSP =
@@ -48,6 +52,7 @@ const STATIC_FILES = {
   '/glass.js': ['glass.js', 'text/javascript'],
   '/i18n.js': ['i18n.js', 'text/javascript'],
   '/importers.js': ['importers.js', 'text/javascript'],
+  '/insight.js': ['insight.js', 'text/javascript'],
   '/lang/en.js': ['lang/en.js', 'text/javascript'],
   '/search.js': ['search.js', 'text/javascript'],
   '/suggest.js': ['suggest.js', 'text/javascript'],
@@ -68,6 +73,7 @@ const isText = v => typeof v === 'string' && v.trim() !== '',
 const VALID = {
   locations: r => isText(r.id) && isText(r.name),
   items: r => isText(r.id) && isText(r.loc) && isText(r.name) && isCount(r.qty),
+  wishes: r => isText(r.id) && isText(r.k) && isText(r.n) && isCount(r.q),
   decks: r =>
     isText(r.id) &&
     isText(r.name) &&
@@ -106,11 +112,18 @@ function openDatabase(dataDir) {
       id TEXT PRIMARY KEY, name TEXT NOT NULL, format TEXT, loc TEXT, note TEXT,
       cards TEXT NOT NULL, created TEXT
     );
+    CREATE TABLE IF NOT EXISTS wishes (
+      id TEXT PRIMARY KEY, k TEXT NOT NULL, n TEXT NOT NULL, q INTEGER NOT NULL CHECK (q > 0), price REAL, added TEXT
+    );
+    CREATE TABLE IF NOT EXISTS history (day TEXT PRIMARY KEY, worth REAL NOT NULL, copies INTEGER NOT NULL, prices TEXT);
     CREATE TABLE IF NOT EXISTS cards (id TEXT PRIMARY KEY, data TEXT NOT NULL);
     CREATE TABLE IF NOT EXISTS meta (k TEXT PRIMARY KEY, v INTEGER);
     INSERT OR IGNORE INTO meta VALUES ('rev', 0);
     UPDATE decks SET format = 'casual' WHERE format = 'libre'; -- key used by early versions
   `);
+  // Columns that databases created by earlier versions do not have
+  const has = new Set(db.prepare('PRAGMA table_info(items)').all().map(c => c.name)); // prettier-ignore
+  for (const c of ['lent', 'lentat', 'home']) if (!has.has(c)) db.exec(`ALTER TABLE items ADD COLUMN ${c} TEXT`);
   const PUT = {},
     DEL = {};
   for (const [t, c] of Object.entries(COLUMNS)) {
@@ -161,7 +174,38 @@ function openDatabase(dataDir) {
         .prepare('SELECT * FROM decks')
         .all()
         .map(d => ({ ...d, cards: JSON.parse(d.cards) })),
+      wishes: db.prepare('SELECT * FROM wishes').all(),
     }),
+    /* Value of the collection day by day, and the prices of about a month ago to compare them with those of today. */
+    history(today) {
+      const old = db
+        .prepare(
+          `SELECT day, prices FROM history WHERE prices IS NOT NULL AND day < ?1
+           ORDER BY day > date(?1, '-30 days'), abs(julianday(day) - julianday(?1, '-30 days')) LIMIT 1`,
+        )
+        .get(today);
+      return {
+        days: db.prepare('SELECT day, worth, copies FROM history ORDER BY day').all(),
+        past: old ? { day: old.day, prices: JSON.parse(old.prices) } : null,
+      };
+    },
+    /* Prices are kept for 40 days: the curve does not need them. A day that is already known is only replaced by one
+       that has prices, hence restoring a backup adds what is missing. */
+    recordDays(days) {
+      for (const d of days)
+        if (!/^\d{4}-\d\d-\d\d$/.test(d?.day) || !Number.isFinite(d.worth) || !Number.isInteger(d.copies))
+          throw refuse(400, 'Invalid history');
+      transaction(() => {
+        const add = db.prepare(
+          `INSERT INTO history VALUES (?, ?, ?, ?) ON CONFLICT(day) DO UPDATE
+           SET worth = excluded.worth, copies = excluded.copies, prices = excluded.prices
+           WHERE excluded.prices IS NOT NULL`,
+        );
+        for (const d of days) add.run(d.day, d.worth, d.copies, d.prices ? JSON.stringify(d.prices) : null);
+        db.exec(`UPDATE history SET prices = NULL
+                 WHERE day < (SELECT date(max(day), '-40 days') FROM history)`);
+      });
+    },
     cards: () =>
       db
         .prepare('SELECT data FROM cards')
@@ -176,7 +220,8 @@ function openDatabase(dataDir) {
         if (patch.base != null && patch.base !== rev()) throw refuse(409, 'The collection has changed since');
         for (const t of Object.keys(COLUMNS))
           for (const r of patch[t]?.put ?? []) PUT[t].run(...COLUMNS[t].map(k => sql(r[k])));
-        for (const t of ['items', 'decks', 'locations']) for (const id of patch[t]?.del ?? []) DEL[t].run(String(id));
+        for (const t of ['items', 'decks', 'locations', 'wishes'])
+          for (const id of patch[t]?.del ?? []) DEL[t].run(String(id));
         INC.run();
         return rev();
       });
@@ -281,6 +326,7 @@ export async function startServer({
         if (path === '/api/rev') return send(res, 200, { rev: db.rev() });
         if (path === '/api/state') return send(res, 200, db.state());
         if (path === '/api/cards') return send(res, 200, db.cards());
+        if (path === '/api/history') return send(res, 200, db.history(url.searchParams.get('today') ?? ''));
         if (path === '/api/app') return send(res, 200, appInfo(local));
         if (path === '/api/combos') return relay(res, cardCombos(url.searchParams.get('card') ?? ''));
         if (path === '/api/edhrec') {
@@ -294,6 +340,10 @@ export async function startServer({
         const body = await readBody(req);
         if (path === '/api/patch') return send(res, 200, { rev: db.apply(body) });
         if (path === '/api/combos') return relay(res, findCombos(body));
+        if (path === '/api/history') {
+          db.recordDays(body);
+          return send(res, 200, { ok: true });
+        }
         if (path === '/api/cards') {
           db.saveCards(body);
           return send(res, 200, { ok: true });
