@@ -88,7 +88,7 @@ describe('add a card', () => {
     await eventually(() => assert.ok(site.calls.some(x => site.wait.path.test(x))));
 
     await page.fill('#find-q', 'Island');
-    await page.locator('[data-act=add-it][aria-label*=Island]').click();
+    await page.locator('[data-act=add-it][aria-label*=Island]').first().click();
     await holds(['1 Shock@Boîte', '1 Island@Boîte']);
     release();
     await page.keyboard.press('Escape');
@@ -158,8 +158,10 @@ describe('backup', () => {
   const items = [own('a', 'Shock', 'box', 4), own('c', 'Opt', 'binder', 1)];
 
   test('should restore exactly what was saved', async t => {
-    const { page, state, holds } = await openApp(t, { items }),
+    const wishes = [{ id: 'w', k: 'elf', n: 'Elf', q: 2, price: 1, added: '2026-01-01' }],
+      { page, state, holds, server } = await openApp(t, { items, wishes }),
       before = await state();
+    await server.api('/api/history', [{ day: '2026-01-02', worth: 12, copies: 5 }]);
     await page.click('#b-more');
     const [download] = await Promise.all([page.waitForEvent('download'), page.act('backup').click()]),
       backup = readFileSync(await download.path(), 'utf8');
@@ -173,8 +175,10 @@ describe('backup', () => {
     await page.ok();
 
     await holds(['4 Shock@Boîte', '1 Opt@Classeur']);
-    const { rev, ...now } = await state();
-    assert.deepEqual(now, { locations: before.locations, items: before.items, decks: before.decks });
+    const { rev, ...now } = await state(),
+      { rev: earlier, ...was } = before;
+    assert.deepEqual(now, was);
+    assert.match(backup, /"day":"2026-01-02"/);
   });
 
   for (const [what, text] of [
@@ -206,4 +210,46 @@ test('should pour the cards of a location into another one and delete it', async
 
   await holds(['5 Shock@Classeur']);
   assert.equal((await state()).locations.length, 1);
+});
+
+test('should find the cards of two colors at once, then of exactly these', async t => {
+  const names = ['Duo', 'Trio', 'Ember', 'Shock', 'Island'],
+    { page } = await openApp(t, { items: names.map(n => own(n, n, 'box', 1, { sid: 's-' + n })) }),
+    shows = expected =>
+      eventually(async () => assert.deepEqual((await page.locator('#list .nm').allTextContents()).sort(), expected)),
+    press = k => page.click(`.mana [data-k=${k}]`),
+    mode = m => page.selectOption('.cmode', m);
+  await shows(['Duo', 'Ember', 'Island', 'Shock', 'Trio']);
+
+  await press('U');
+  await press('R');
+  await shows(['Ember', 'Shock']);
+  await press('M');
+  await shows(['Duo', 'Trio']);
+  await mode('only');
+  await shows(['Duo']);
+  await press('M');
+  await mode('deck');
+  await shows(['Duo', 'Ember', 'Island', 'Shock']);
+
+  await page.act('clear-all').click();
+  await shows(['Duo', 'Ember', 'Island', 'Shock', 'Trio']);
+});
+
+test('should send the colors wanted to Scryfall', async t => {
+  const { page, site } = await openApp(t, {
+    decks: [{ id: 'd', name: 'D', format: 'casual', loc: null, note: null, cards: [], created: '2026-01-01' }],
+    hash: '#deck-d',
+  });
+  await page.locator('#dtabs [data-k=build]').click();
+  await page.click('[data-act=b-src][data-k=all]');
+
+  for (const k of ['U', 'R', 'M']) await page.click(`.mana [data-k=${k}]`);
+
+  await eventually(() =>
+    assert.ok(
+      site.asked.some(q => q.includes('(c:m c>=ur -t:land)')),
+      String(site.asked),
+    ),
+  );
 });

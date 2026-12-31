@@ -141,7 +141,7 @@ describe('zones', () => {
   });
 
   test('should drag a card from the collection to the sideboard, then out of the deck', async t => {
-    const { page, holdsDecks } = await openApp(t, {
+    const { page, site, holdsDecks } = await openApp(t, {
       items: [own('a', 'Shock', 'box', 1)],
       decks: [casual([entry('Opt')])],
       hash: '#deck-d',
@@ -157,6 +157,7 @@ describe('zones', () => {
       await page.mouse.up();
     };
 
+    await eventually(async () => assert.ok(site.calls.includes('/sets') && (await page.locator('#sync').isHidden())));
     await drag(page.locator('[data-b=shock] .face'), page.locator('[data-drop=side]'));
     await holdsDecks(['1 Opt[main], 1 Shock[side]']);
     await drag(page.locator('.sd[data-k=opt] .lnk'), page.locator('.pool'));

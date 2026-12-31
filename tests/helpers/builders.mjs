@@ -20,6 +20,9 @@ export const row = (id, name, loc, qty = 1, fields = {}) => ({
   signed: 0,
   proxy: 0,
   added: '2026-01-01T00:00:00.000Z',
+  lent: null,
+  lentat: null,
+  home: null,
   ...fields,
 });
 export const entry = (n, q = 1, z = 'main') => ({ k: n.toLowerCase(), n, q, z });

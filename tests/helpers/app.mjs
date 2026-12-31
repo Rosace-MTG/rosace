@@ -11,7 +11,8 @@ const TYPES = {
   Elf: 'Creature — Elf',
 };
 const FRENCH = { Shock: 'Choc', Island: 'Île' };
-const NAMES = ['Adeliz', 'Boss', 'Island', 'Elf', 'Shock', 'Opt', 'Ponder', 'Duress'];
+const NAMES = ['Adeliz', 'Boss', 'Island', 'Elf', 'Shock', 'Opt', 'Ponder', 'Duress', 'Duo', 'Trio', 'Ember'];
+const PAINT = { Duo: ['U', 'R'], Trio: ['U', 'R', 'G'], Ember: ['R'] }; // The others are blue
 /* A card as Scryfall gives it. */
 const scryfall = (name, lang = 'en') => ({
   id: 's-' + name,
@@ -23,8 +24,8 @@ const scryfall = (name, lang = 'en') => ({
   oracle_text: `Text of ${name}.`,
   mana_cost: TYPES[name]?.includes('Land') ? '' : '{U}',
   cmc: TYPES[name]?.includes('Land') ? 0 : 1,
-  colors: TYPES[name]?.includes('Land') ? [] : ['U'],
-  color_identity: ['U'],
+  colors: TYPES[name]?.includes('Land') ? [] : (PAINT[name] ?? ['U']),
+  color_identity: PAINT[name] ?? ['U'],
   set: 'tst',
   set_name: 'Test',
   collector_number: name,
@@ -33,7 +34,13 @@ const scryfall = (name, lang = 'en') => ({
   legalities: { commander: 'legal', modern: 'legal' },
   released_at: '2026-01-01',
   layout: 'normal',
+  ...(name === 'Boss' && { game_changer: true }),
+  ...(name === 'Elf' && {
+    all_parts: [{ id: 't', component: 'token', name: 'Saproling', type_line: 'Token Creature — Saproling' }],
+  }),
 });
+/* The same card in another set. */
+const reprint = name => ({ ...scryfall(name), id: 's2-' + name, set: 'alt', set_name: 'Autre édition' });
 function answer(url, body) {
   if (url.pathname === '/cards/collection') {
     const ask = id =>
@@ -42,7 +49,9 @@ function answer(url, body) {
   }
   if (url.pathname === '/cards/search') {
     const q = url.searchParams.get('q').toLowerCase(),
-      data = NAMES.filter(n => q.includes(n.toLowerCase())).map(n => scryfall(n));
+      data = NAMES.filter(n => q.includes(n.toLowerCase())).flatMap(n =>
+        url.searchParams.get('unique') === 'prints' ? [scryfall(n), reprint(n)] : [scryfall(n)],
+      );
     return data.length ? { data, total_cards: data.length } : null;
   }
   if (url.pathname === '/sets') return { data: [{ code: 'tst', name: 'Test', card_count: 9 }] };
@@ -80,10 +89,18 @@ export async function eventually(check, ms = 6000) {
  * Opens the app with some cards and decks. The test fails if the page has an error, whatever else it checks.
  * holds(items) / holdsDecks(texts): the server ends up with exactly this
  */
-export async function openApp(t, { items = [], decks = [], locations = BOXES, locale = 'fr-FR', hash = '' } = {}) {
+export async function openApp(
+  t,
+  { items = [], decks = [], wishes = [], locations = BOXES, locale = 'fr-FR', hash = '' } = {},
+) {
   const server = await launch(t);
-  await server.api('/api/patch', { locations: { put: locations }, items: { put: items }, decks: { put: decks } });
-  const site = { down: false, wait: null, calls: [] };
+  await server.api('/api/patch', {
+    locations: { put: locations },
+    items: { put: items },
+    decks: { put: decks },
+    wishes: { put: wishes },
+  });
+  const site = { down: false, wait: null, calls: [], asked: [] };
   async function device() {
     const context = await (await chrome()).newContext({ locale, viewport: { width: 1300, height: 900 } }),
       page = await context.newPage(),
@@ -100,6 +117,7 @@ export async function openApp(t, { items = [], decks = [], locations = BOXES, lo
         const url = new URL(route.request().url());
         if (url.host !== 'api.scryfall.com' || site.down) return route.abort();
         site.calls.push(url.pathname);
+        if (url.searchParams.has('q')) site.asked.push(url.searchParams.get('q'));
         if (site.wait?.path.test(url.pathname)) await site.wait.until;
         const json = answer(url, route.request().postDataJSON());
         await route.fulfill(json ? { json } : { status: 404, json: {} }).catch(() => {});

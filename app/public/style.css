@@ -593,8 +593,14 @@ html:not([lang]) body {
   .narrow #top {
     align-items: center;
   }
-  .narrow :is(.brand, #nav a, #nav button, .acts button) span {
+  .narrow :is(.brand, #nav a, #nav button, .acts button, #b-go) span,
+  .narrow #b-go kbd {
     display: none;
+  }
+  .narrow #b-go {
+    width: 46px;
+    padding: 0;
+    justify-content: center;
   }
   .narrow #top :is(#nav a, #nav button, .acts button) {
     width: 46px;
@@ -618,6 +624,27 @@ html:not([lang]) body {
   gap: 12px;
   align-items: center;
   flex-wrap: wrap;
+}
+/* Progress floats: nothing moves when it comes and goes */
+#sync.going {
+  position: fixed;
+  top: auto;
+  bottom: 20px;
+  left: calc(var(--rail) + 20px);
+  max-width: calc(100vw - var(--rail) - 40px);
+  padding: 9px 16px;
+  font-size: 14px;
+  border: 1px solid var(--line);
+  border-radius: 20px;
+  background: var(--top);
+  box-shadow: var(--sh2);
+  pointer-events: none;
+}
+#sync.going progress {
+  width: 120px;
+}
+.bulk #sync.going {
+  display: none;
 }
 main {
   outline: 0;
@@ -1926,6 +1953,72 @@ details:not(.menu) > summary {
   margin-block: 6px;
 }
 
+/* Finding anything */
+#b-go {
+  gap: 10px;
+  min-height: 42px;
+  margin-bottom: 8px;
+  padding: 6px 12px;
+  border-color: #ffffff3d;
+  background: none;
+  color: #ddd3e6;
+}
+#b-go:hover {
+  background: #ffffff14;
+  color: #fff;
+}
+#b-go kbd {
+  margin-left: auto;
+  font: inherit;
+  font-size: 13px;
+  color: #b9adc4;
+  white-space: nowrap;
+}
+dialog.go-dlg {
+  width: min(640px, 100vw - 32px);
+  margin-top: 12vh;
+  padding: 14px;
+}
+.go-dlg > .x {
+  display: none;
+}
+.go-dlg .find input {
+  min-height: 50px;
+  font-size: 18px;
+}
+#go-l {
+  display: grid;
+  margin-top: 8px;
+}
+#go-l button {
+  display: grid;
+  grid-template-columns: 34px minmax(0, 1fr) auto;
+  gap: 12px;
+  min-height: 52px;
+  padding: 5px 10px;
+  border: 0;
+  background: none;
+  text-align: left;
+  white-space: normal;
+}
+#go-l img {
+  width: 34px;
+  border-radius: 3px;
+}
+#go-l .ic {
+  justify-self: center;
+}
+#go-l span {
+  display: grid;
+}
+#go-l .end {
+  max-width: 180px;
+  text-align: right;
+}
+#go-l :is([aria-selected='true'], button:hover) {
+  background: var(--soft);
+}
+
 /* Locations */
 .boxes {
   display: grid;
@@ -2875,6 +2968,144 @@ tr.ill {
   margin-block: 14px 10px;
 }
 
+/* On a phone */
+.scan {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 18px 26px;
+  align-items: center;
+  margin-block: 14px 18px;
+}
+.scan > div {
+  display: grid;
+  flex: 1 1 260px;
+  gap: 12px;
+}
+.qr {
+  display: block;
+  flex: none;
+  width: min(100%, 264px);
+  border-radius: 12px;
+}
+.linked {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  color: var(--mut);
+}
+.linked.on {
+  font-weight: 700;
+  color: var(--ok);
+}
+.phone-dlg li {
+  margin-top: 6px;
+}
+
+/* Lent cards, and copies in use */
+.use {
+  grid-column: 1/-1;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px 6px;
+  font-size: 14px;
+  color: var(--mut);
+}
+.use b {
+  color: var(--ink);
+}
+.use button {
+  min-height: 32px;
+  margin-left: auto;
+}
+.wish {
+  margin-block: 8px 4px;
+}
+.held .stp {
+  opacity: 0.75;
+}
+.held small:first-of-type {
+  color: var(--gold);
+}
+.lent {
+  margin-top: 40px;
+}
+.lent .panels {
+  padding-top: 14px;
+}
+.lent header {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px 12px;
+  margin-bottom: 6px;
+}
+.lent h3 {
+  margin: 0;
+  font-size: 19px;
+}
+.lent header button {
+  margin-left: auto;
+}
+.lent .ml button:not(.lnk) {
+  flex: none;
+  min-height: 34px;
+}
+
+/* Shopping */
+.for {
+  margin-block: 20px 10px;
+}
+.for + .tools {
+  margin-bottom: 14px;
+}
+.for .tgl {
+  padding-block: 7px;
+  text-align: left;
+}
+.for .tgl span {
+  display: grid;
+  line-height: 1.25;
+}
+.for .tgl[aria-pressed='true'] small {
+  color: inherit;
+}
+.up,
+.down {
+  font-weight: 700;
+  white-space: nowrap;
+}
+.up {
+  color: var(--gold);
+}
+.down {
+  color: var(--ok);
+}
+.worth .down,
+.moves .down {
+  color: var(--bad);
+}
+.worth .up,
+.moves .up {
+  color: var(--ok);
+}
+
+/* Getting ready to play */
+.ready {
+  margin-top: 34px;
+}
+.ready > :is(p, h2) {
+  margin-bottom: 8px;
+}
+.hand {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(128px, 1fr));
+  gap: 12px;
+}
+.ready .ml > span {
+  padding-block: 8px;
+}
+
 /* Statistics */
 .lead {
   display: flex;
@@ -2923,6 +3154,87 @@ tr.ill {
 }
 .top {
   padding-top: 30px;
+}
+.worth {
+  padding-top: 34px;
+}
+.worth > p {
+  margin-top: 8px;
+}
+.moves {
+  padding-bottom: 0;
+}
+.moves .ml small {
+  white-space: nowrap;
+}
+.moves .ml b {
+  min-width: 68px;
+  text-align: right;
+  font-variant-numeric: tabular-nums;
+}
+.line {
+  margin: 18px 0 10px;
+}
+.plot {
+  position: relative;
+  height: 190px;
+}
+.plot svg {
+  display: block;
+  width: 100%;
+  height: 100%;
+  overflow: visible;
+}
+.plot polyline {
+  fill: none;
+  stroke: var(--gold);
+  stroke-width: 2;
+  stroke-linejoin: round;
+  vector-effect: non-scaling-stroke;
+}
+.plot .ref {
+  fill: none;
+  stroke: var(--line);
+  stroke-width: 1;
+  vector-effect: non-scaling-stroke;
+}
+.plot > span {
+  position: absolute;
+  left: 0;
+  font-size: 13px;
+  color: var(--mut);
+  pointer-events: none;
+}
+.plot .hi {
+  top: 0;
+}
+.plot .lo {
+  bottom: 2px;
+}
+.plot .cur {
+  position: absolute;
+  inset-block: 0;
+  width: 1px;
+  background: var(--edge);
+  pointer-events: none;
+}
+.plot .tip {
+  position: absolute;
+  top: -14px;
+  padding: 3px 10px;
+  border-radius: 8px;
+  background: var(--hot);
+  color: var(--on);
+  font-size: 14px;
+  white-space: nowrap;
+  pointer-events: none;
+}
+.line figcaption {
+  display: flex;
+  justify-content: space-between;
+  padding-top: 6px;
+  font-size: 13px;
+  color: var(--mut);
 }
 .strip {
   display: grid;
@@ -3068,8 +3380,18 @@ tr.ill {
     height: 33px;
   }
   #quick,
+  #b-go span,
+  #b-go kbd,
   #b-rail {
     display: none;
+  }
+  #b-go {
+    width: 44px;
+    min-height: 44px;
+    margin: 0 0 0 auto;
+    padding: 0;
+    justify-content: center;
+    border: 0;
   }
   .acts {
     grid-auto-flow: column;
@@ -3091,7 +3413,8 @@ tr.ill {
     inset: auto 0 0;
     height: var(--foot);
     padding: 4px 6px env(safe-area-inset-bottom);
-    grid-template-columns: repeat(5, minmax(0, 1fr));
+    grid-template-columns: repeat(6, auto);
+    justify-content: space-between;
     align-items: center;
     background: #1a1226;
     box-shadow: 0 -4px 18px #0004;
@@ -3133,6 +3456,11 @@ tr.ill {
   dialog #toast {
     bottom: 20px;
   }
+  #sync.going {
+    left: 16px;
+    bottom: calc(var(--foot) + 12px);
+    max-width: calc(100vw - 32px);
+  }
   #update,
   .bulk #update {
     right: 16px;
@@ -3171,12 +3499,12 @@ tr.ill {
     display: none;
   }
   .side summary::after {
-    content: 'Voir le deck';
+    content: attr(data-more);
     color: var(--hot);
     text-decoration: underline;
   }
   #side[open] summary::after {
-    content: 'Replier';
+    content: attr(data-less);
   }
   #side-b {
     max-height: 45vh;

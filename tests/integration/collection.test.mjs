@@ -197,8 +197,9 @@ describe('decks', () => {
     a.store.undo();
     await a.store.saved();
 
-    const { rev, ...now } = await saved();
-    assert.deepEqual(now, { locations: before.locations, items: before.items, decks: before.decks });
+    const { rev, ...now } = await saved(),
+      { rev: earlier, ...was } = before;
+    assert.deepEqual(now, was);
   });
 
   test('should move only the copies of the chosen entries', async t => {

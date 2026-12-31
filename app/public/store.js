@@ -1,7 +1,7 @@
 /* The data shown by the page and the way it is saved. A change shows at once and is sent in the background, one after
    the other. When one is refused, it is taken back together with those made after it: what is shown is what is saved. */
 
-const TABLES = ['locations', 'items', 'decks'];
+const TABLES = ['locations', 'items', 'decks', 'wishes'];
 
 /* Applies a patch to the tables and returns the one that undoes it. */
 export function applyPatch(state, patch) {
@@ -27,13 +27,13 @@ export function applyPatch(state, patch) {
 }
 
 /**
- * read:     () → { rev, locations, items, decks }, what is saved
+ * read:     () → { rev, locations, items, decks, wishes }, what is saved
  * write:    patch → { rev }. patch.base is the revision it was made from: it must be refused if there is a newer one
  * repair:   changes the state after it is read, if needed
  * onRefuse: called with the error once a change was refused and taken back
  */
 export function createStore({ read, write, repair = () => {}, onRefuse = () => {}, history = 30 }) {
-  const state = { items: new Map(), locations: new Map(), decks: new Map(), rev: 0 };
+  const state = { items: new Map(), locations: new Map(), decks: new Map(), wishes: new Map(), rev: 0 };
   let undo = [],
     unsaved = [],
     chain = Promise.resolve();
@@ -42,7 +42,7 @@ export function createStore({ read, write, repair = () => {}, onRefuse = () => {
   async function load() {
     const saved = await read();
     if (unsaved.length) return false;
-    for (const t of TABLES) state[t] = new Map(saved[t].map(r => [r.id, r]));
+    for (const t of TABLES) state[t] = new Map((saved[t] ?? []).map(r => [r.id, r]));
     state.rev = saved.rev;
     repair(state);
     return true;
