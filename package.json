@@ -13,12 +13,17 @@
     "desktop": "electron .",
     "start": "node --disable-warning=ExperimentalWarning server.mjs",
     "start:lan": "node --disable-warning=ExperimentalWarning server.mjs --lan",
-    "test": "node --disable-warning=ExperimentalWarning --test \"tests/*.test.mjs\"",
+    "test": "node --disable-warning=ExperimentalWarning --test \"tests/unit/*.test.mjs\" \"tests/integration/*.test.mjs\"",
+    "test:unit": "node --disable-warning=ExperimentalWarning --test \"tests/unit/*.test.mjs\"",
+    "test:integration": "node --disable-warning=ExperimentalWarning --test \"tests/integration/*.test.mjs\"",
+    "test:e2e": "node --disable-warning=ExperimentalWarning --test \"tests/e2e/*.test.mjs\"",
+    "test:all": "npm test && npm run test:e2e",
     "keys": "node scripts/generate-keys.mjs",
     "dist": "node scripts/prepare-build.mjs && electron-builder --publish never"
   },
   "devDependencies": {
     "electron": "45.8.2",
-    "electron-builder": "26.18.0"
+    "electron-builder": "26.18.0",
+    "playwright-core": "1.63.0"
   }
 }

@@ -9,7 +9,7 @@ import {
   pickSeeds,
   score,
   suggestible,
-} from '../app/public/suggest.js';
+} from '../../app/public/suggest.js';
 
 const creature = (type, x = '') => ({ n: 'x', t: `Creature — ${type}`, x }),
   many = (n, c) => Array.from({ length: n }, () => c),

@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { canBeCommander, canPair, cardProblems, checkDeck, legality } from '../app/public/decks.js';
+import { canBeCommander, canPair, cardProblems, checkDeck, legality } from '../../app/public/decks.js';
 
 const ALL = ['commander', 'modern', 'vintage'];
 const make = (n, t, ci = '', x = '', o = {}) => ({ n, t, ci: [...ci], x, leg: ALL, ban: [], rst: [], ...o });

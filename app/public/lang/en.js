@@ -709,7 +709,6 @@ export default {
   'Objectifs du deck': 'Deck goals',
   'Combien de cartes tu vises dans chaque rôle, pour tous tes decks Commander. Ce sont des repères, pas des règles.':
     'How many cards you aim for in each role, for all your Commander decks. These are guidelines, not rules.',
-  'Carte retirée du deck': 'Card removed from the deck',
   'Commandant choisi': 'Commander chosen',
   'Réglages du deck': 'Deck settings',
   'Deck enregistré': 'Deck saved',
@@ -835,4 +834,8 @@ export default {
   'Chargement de la collection': 'Loading the collection',
   'Aller au contenu': 'Skip to content',
   'Relâche pour importer ce fichier': 'Drop to import this file',
+  'Ta collection a changé sur un autre appareil : la voici à jour. Refais ta dernière action.':
+    'Your collection was changed on another device: here it is, up to date. Do your last action again.',
+  'à {0}': 'to {0}',
+  '{0} mène déjà ce deck': '{0} already leads this deck',
 };

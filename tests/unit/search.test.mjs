@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { compileSearch, flags } from '../app/public/search.js';
+import { compileSearch, flags } from '../../app/public/search.js';
 
 const view = (c, o = {}) => {
   const names = [c.n, o.fr?.n],

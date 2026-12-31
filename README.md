@@ -79,13 +79,15 @@ Requires Node 22.13 or later.
     npm run desktop      # the desktop app
     npm start            # in the browser, without Electron: http://localhost:4321
     npm run start:lan    # same, also reachable from the local network
-    npm test
+    npm test             # unit and integration tests, a few seconds
+    npm run test:e2e     # the page itself, in Chrome
 
 | Folder     | Purpose                                                                        |
 | ---------- | ------------------------------------------------------------------------------ |
 | `app/`     | The application: HTTP + SQLite server and UI. This is what an update replaces. |
 | `desktop/` | The Electron shell: window, version selection, updates.                        |
 | `scripts/` | Key generation, packaging and signing.                                         |
+| `tests/`   | Tests, and [how they are organised](tests/README.md).                          |
 
 The code is formatted with Prettier (`npx prettier --write .`).
 

@@ -42,6 +42,8 @@ const CSP =
 const STATIC_FILES = {
   '/': ['index.html', 'text/html'],
   '/app.js': ['app.js', 'text/javascript'],
+  '/collection.js': ['collection.js', 'text/javascript'],
+  '/decklist.js': ['decklist.js', 'text/javascript'],
   '/decks.js': ['decks.js', 'text/javascript'],
   '/glass.js': ['glass.js', 'text/javascript'],
   '/i18n.js': ['i18n.js', 'text/javascript'],
@@ -49,6 +51,7 @@ const STATIC_FILES = {
   '/lang/en.js': ['lang/en.js', 'text/javascript'],
   '/search.js': ['search.js', 'text/javascript'],
   '/suggest.js': ['suggest.js', 'text/javascript'],
+  '/store.js': ['store.js', 'text/javascript'],
   '/style.css': ['style.css', 'text/css'],
 };
 const safeEqual = (a, b) => {
@@ -58,6 +61,27 @@ const safeEqual = (a, b) => {
 };
 
 /* ---------- Database ---------- */
+const refuse = (code, message) => Object.assign(new Error(message), { code });
+const isText = v => typeof v === 'string' && v.trim() !== '',
+  isCount = v => Number.isInteger(v) && v > 0;
+/* What a row must hold for the rest of the app to rely on it. SQLite alone accepts 1.5 copies, or "abc". */
+const VALID = {
+  locations: r => isText(r.id) && isText(r.name),
+  items: r => isText(r.id) && isText(r.loc) && isText(r.name) && isCount(r.qty),
+  decks: r =>
+    isText(r.id) &&
+    isText(r.name) &&
+    Array.isArray(r.cards) &&
+    r.cards.every(c => isText(c?.k) && isText(c.n) && isCount(c.q) && ['cmd', 'main', 'side', 'maybe'].includes(c.z)),
+};
+function checkPatch(patch) {
+  for (const [t, valid] of Object.entries(VALID)) {
+    const { put = [], del = [] } = patch?.[t] ?? {};
+    if (!Array.isArray(put) || !Array.isArray(del)) throw refuse(400, `Invalid ${t}`);
+    const bad = put.find(r => !r || !valid(r));
+    if (bad !== undefined) throw refuse(400, `Invalid ${t}: ${JSON.stringify(bad)?.slice(0, 200)}`);
+  }
+}
 function openDatabase(dataDir) {
   const backupDir = join(dataDir, 'backups');
   mkdirSync(backupDir, { recursive: true });
@@ -144,9 +168,12 @@ function openDatabase(dataDir) {
         .all()
         .map(r => JSON.parse(r.data)),
     saveCards: list => transaction(() => list.forEach(c => PUT_CARD.run(String(c.id), JSON.stringify(c)))),
+    /* patch.base: revision the change was made from. An older one would overwrite what another device just did. */
     apply(patch) {
+      checkPatch(patch);
       dailyBackup();
       return transaction(() => {
+        if (patch.base != null && patch.base !== rev()) throw refuse(409, 'The collection has changed since');
         for (const t of Object.keys(COLUMNS))
           for (const r of patch[t]?.put ?? []) PUT[t].run(...COLUMNS[t].map(k => sql(r[k])));
         for (const t of ['items', 'decks', 'locations']) for (const id of patch[t]?.del ?? []) DEL[t].run(String(id));
@@ -289,7 +316,7 @@ export async function startServer({
       }
       send(res, 404, { error: 'Not found' });
     } catch (e) {
-      if (!res.headersSent) send(res, e.code === 413 ? 413 : 400, { error: e.message });
+      if (!res.headersSent) send(res, [409, 413].includes(e.code) ? e.code : 400, { error: e.message });
       else res.end();
     }
   }

@@ -4,7 +4,7 @@ import { mkdtempSync, readdirSync } from 'node:fs';
 import { request } from 'node:http';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { startServer } from '../app/server.mjs';
+import { startServer } from '../../app/server.mjs';
 
 const start = options => startServer({ dataDir: mkdtempSync(join(tmpdir(), 'server-')), ports: [0], ...options });
 const call = (server, path, { body, ...headers } = {}) =>
