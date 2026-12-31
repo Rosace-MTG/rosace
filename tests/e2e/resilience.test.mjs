@@ -112,3 +112,46 @@ for (const [locale, home, name] of [
       assert.equal(await page.locator('#main [data-k=adeliz]').count(), 1);
     });
   });
+
+test('should open on a phone from the code shown, and say so', async t => {
+  const { page, server } = await openApp(t, { items: [own('a', 'Shock', 'box', 2)] });
+  await page.click('#b-more');
+  await page.act('phone').click();
+  await page.locator('.qr').waitFor();
+  const { active, links } = (await server.api('/api/app')).network;
+  assert.ok(active);
+  if (!links.length) return t.skip('this computer has no network');
+  assert.match(await page.locator('.linked').textContent(), /En attente/);
+
+  const phone = await page.context().browser().newContext();
+  t.after(() => phone.close());
+  await phone.route(/scryfall/, route => route.abort());
+  await phone.route('https://mail.example/**', route =>
+    route.fulfill({ contentType: 'text/html', body: `<a href="${links[0]}">My collection</a>` }),
+  );
+  const screen = await phone.newPage();
+  await screen.goto('https://mail.example/'); // The link was sent rather than scanned
+  await screen.click('a');
+
+  await eventually(async () => assert.match(await screen.locator('#main').textContent(), /2 cards/));
+  await eventually(async () => assert.match(await page.locator('.linked').textContent(), /1 appareil connecté/));
+  await page.act('network-off').click();
+  await eventually(async () => assert.equal(await page.locator('.qr').count(), 0));
+  await assert.rejects(screen.goto(links[0]));
+});
+
+test('should not move the page while cards are being looked up', async t => {
+  const { page, site } = await openApp(t, { items: [own('a', 'Shock', 'box', 2, { sid: 's-Shock' })] });
+  await eventually(async () => assert.ok(site.calls.includes('/sets') && (await page.locator('#sync').isHidden())));
+  const top = () => page.locator('#main').evaluate(x => x.getBoundingClientRect().top),
+    before = await top();
+  let release;
+  site.wait = { path: /collection$/, until: new Promise(done => (release = done)) };
+
+  await page.evaluate(() => fetch('/api/cards', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify([{ id: 's-Shock', at: 0 }]) })); // prettier-ignore
+  await page.reload();
+  await page.locator('#sync').waitFor();
+
+  assert.equal(await top(), before);
+  release();
+});

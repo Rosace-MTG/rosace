@@ -37,6 +37,8 @@ import { canBeCommander, canPair, cardProblems, legality, checkDeck } from './de
 import { band, colorShares, hue, rose, strip } from './glass.js';
 import { FORMATS as FILE_FORMATS, printingKey, readCollection, toManaBoxCSV } from './importers.js';
 import { bracketOf, dayOf, findByName, priceMoves, shuffle, tokensOf } from './insight.js';
+import { colorMode, colorQuery, colorsOf, colorTest } from './colors.js';
+import { qrSvg } from './qr.js';
 import { cmp, D, E, LANG, N, N2, pl, $t, UI_LANGS } from './i18n.js';
 import { compileSearch, flags } from './search.js';
 import { createStore } from './store.js';
@@ -235,7 +237,20 @@ const paintPrefs = () => {
 };
 paintPrefs();
 roomy.addEventListener('change', paintPrefs);
-const F0 = { q: '', loc: '', col: [], type: '', rar: '', set: '', foil: '', dup: '', av: '', last: '', sort: 'name' };
+const F0 = {
+  q: '',
+  loc: '',
+  col: [],
+  type: '',
+  rar: '',
+  set: '',
+  foil: '',
+  dup: '',
+  av: '',
+  colm: '',
+  last: '',
+  sort: 'name',
+};
 let F = { ...F0, col: [] },
   sel = new Set(),
   selMode = false,
@@ -532,6 +547,7 @@ async function sync(prices = false) {
   const bar = $('#sync'),
     show = (t, a, b) => {
       bar.hidden = false;
+      bar.className = 'going';
       bar.innerHTML = `<span>${esc(t)}</span><progress max="${b}" value="${a}"></progress><span>${N(a)} / ${N(b)}</span>`;
     };
   let since = 0;
@@ -638,6 +654,7 @@ async function sync(prices = false) {
       return sync(syncAgain?.prices ?? false);
     }
     bar.hidden = false;
+    bar.className = '';
     bar.innerHTML = `<span>${$t('Scryfall est injoignable, les images et infos manquantes attendront. ({0})', esc(e.message))}</span><button data-act="retry">${$t('Réessayer')}</button>`;
     syncAgain = null; // The "Retry" button does it all
   } finally {
@@ -801,6 +818,7 @@ const available = (i, how) =>
 const nameHits = new Set(); // Cards whose name matches the search: they come first
 function filtered() {
   const search = compile(F.q),
+    colored = inColors(F),
     out = [];
   nameHits.clear();
   for (const i of S.items.values()) {
@@ -816,7 +834,7 @@ function filtered() {
       !(F.type !== 'Token' && !isToken(i) && (card(i).t || '').split(' // ')[0].includes(F.type))
     )
       continue;
-    if (F.col.length && !F.col.includes(bucket(i))) continue;
+    if (!colored(i)) continue;
     if (F.q.trim()) {
       const v = searchView(i);
       if (!search.test(v)) continue;
@@ -835,6 +853,11 @@ const SORTS = {
   qty: [$t('Nombre d’exemplaires'), (a, b) => b.qty - a.qty],
   cmc: [$t('Coût de mana'), (a, b) => (card(a.rep).cmc ?? 99) - (card(b.rep).cmc ?? 99)],
   set: [$t('Édition et numéro'), (a, b) => cmp(a.rep.setn, b.rep.setn) || cmp(a.rep.num, b.rep.num)],
+};
+/* The color filter F or B on a copy. */
+const inColors = ({ col, colm }) => {
+  const ok = colorTest(col, colm);
+  return i => ok(card(i), typeOfCard(card(i)) === 'Land');
 };
 function computeGroups() {
   const list = filtered();
@@ -880,6 +903,24 @@ const pip = k =>
     : `<i class="pip" data-c="${esc(k)}">${esc(k.replace('/P', 'φ').replace('/', ''))}</i>`;
 /* Text of a card, with its symbols. */
 const symbols = s => esc(s).replace(/\{([^}]{1,5})\}/g, (_, k) => pip(k));
+/* How the colors pressed combine, once there is something to combine. */
+function colorModes({ col, colm }, act) {
+  const n = colorsOf(col).length,
+    m = colorMode(col, colm),
+    multi = col.includes('M');
+  if (!n) return '';
+  const l = [
+    ...(multi ? [] : [['', n > 1 ? $t('L’une ou l’autre de ces couleurs') : $t('Cette couleur seule')]]),
+    ['all', n > 1 ? $t('Toutes ces couleurs à la fois') : $t('Cette couleur, seule ou avec d’autres')],
+    ...(n > 1 ? [['only', $t('Exactement ces couleurs')]] : []),
+    ['deck', n > 1 ? $t('Jouables dans un deck de ces couleurs') : $t('Jouables dans un deck de cette couleur')],
+  ];
+  return `<select class="cmode" data-colm="${act}" aria-label="${$t('Comment combiner les couleurs')}">${opt(l, m === 'only' && n < 2 ? '' : m)}</select>`;
+}
+function pressColor(X, k) {
+  X.col = X.col.includes(k) ? X.col.filter(x => x !== k) : [...X.col, k];
+  if (!colorsOf(X.col).length) X.colm = '';
+}
 const manaBar = (act, on) =>
   `<div class="mana" role="group" aria-label="${$t('Couleurs')}">${COLORS.map(([k, n]) => `<button data-act="${act}" data-k="${k}" aria-pressed="${on.includes(k)}" title="${n}" aria-label="${n}"><svg aria-hidden="true"><use href="#i-g-${k}"/></svg></button>`).join('')}</div>`;
 /* Top of a page: its title in front of a window tinted by the cards it is about. */
@@ -971,7 +1012,7 @@ function activeFilters(sets) {
     ? `<div class="active" role="status"><b>${pl(
         sum(groups, g => g.qty),
         'carte',
-      )}${groups.some(g => g.val) ? ` · ${E(sum(groups, g => g.val))}` : ''}</b>${l.map(([k, v, t]) => `<button data-act="unfilter" data-k="${k}" data-v="${esc(v)}" aria-label="${$t('Retirer le filtre {0}', esc(t))}">${esc(t)}${ico('close')}</button>`).join('')}${l.length > (F.q.trim() ? 0 : 1) ? `<button class="ghost" data-act="clear-all">${$t('Tout effacer')}</button>` : ''}</div>`
+      )}${groups.some(g => g.val) ? ` · ${E(sum(groups, g => g.val))}` : ''}</b>${colorModes(F, 'F')}${l.map(([k, v, t]) => `<button data-act="unfilter" data-k="${k}" data-v="${esc(v)}" aria-label="${$t('Retirer le filtre {0}', esc(t))}">${esc(t)}${ico('close')}</button>`).join('')}${l.length > (F.q.trim() ? 0 : 1) ? `<button class="ghost" data-act="clear-all">${$t('Tout effacer')}</button>` : ''}</div>`
     : '';
 }
 function noCards() {
@@ -2347,6 +2388,7 @@ let deckTab = 'deck',
 const B0 = () => ({
   q: '',
   col: [],
+  colm: '',
   type: '',
   loc: '',
   id: true,
@@ -2597,6 +2639,7 @@ function buildList(d) {
   }
   if (!S.locations.has(B.loc)) B.loc = '';
   const search = compile(B.q),
+    colored = inColors(B),
     first = new Set(),
     id = deckColors(d);
   let g = [
@@ -2616,7 +2659,7 @@ function buildList(d) {
       c = card(i);
     if (B.free && !x.items.some(i => freeOf(i, d) > 0)) return false;
     if (B.type && mainType(i) !== B.type) return false;
-    if (B.col.length && !B.col.includes(bucket(i))) return false;
+    if (!colored(i)) return false;
     if (B.id && c.t && cardProblems(rulesK(x.key), d.format, '', id).length) return false;
     return true;
   });
@@ -2655,24 +2698,16 @@ function buildQuery(d) {
   const adv = compile(B.q).advanced,
     q = B.q.trim(),
     id = deckColors(d),
-    col = B.col.map(k =>
-      k === 'L'
-        ? 't:land'
-        : k === 'M'
-          ? '(c:m -t:land)'
-          : k === 'C'
-            ? '(c=c -t:land)'
-            : `(c=${k.toLowerCase()} -t:land)`,
-    ),
+    col = colorQuery(B.col, B.colm),
     rest = [
       B.type && `t:${B.type.toLowerCase()}`,
-      col.length && `(${col.join(' or ')})`,
+      col,
       B.id && d.format !== 'casual' && `f:${d.format}`,
       B.id && id && `id<=${id.join('').toLowerCase() || 'c'}`,
     ]
       .filter(Boolean)
       .join(' ');
-  return { q, adv, rest, empty: !q && !B.type && !col.length };
+  return { q, adv, rest, empty: !q && !B.type && !col };
 }
 /* Looks for cards to add in all of Magic, owned or not. */
 async function searchBuild() {
@@ -2770,7 +2805,7 @@ function tabBuild(d, display) {
     sug
       ? sugPanel(d)
       : `<div class="tools">${findBox('b-q', B.q, all ? $t('Chercher sur Scryfall') : $t('Chercher dans ta collection'), $t('Chercher une carte à ajouter'))}${manaBar('b-col', B.col)}</div>
-  <div class="tools small"><select id="b-type" data-b-f="type" aria-label="${$t('Type')}">${opt([['', $t('Tous les types')], ...TYPES.slice(1)], B.type)}</select>${all ? '' : `<select id="b-loc" data-b-f="loc" aria-label="${$t('Emplacement')}">${locOpts(B.loc, [['', $t('Partout')]])}</select>`}
+  <div class="tools small">${colorModes(B, 'B')}<select id="b-type" data-b-f="type" aria-label="${$t('Type')}">${opt([['', $t('Tous les types')], ...TYPES.slice(1)], B.type)}</select>${all ? '' : `<select id="b-loc" data-b-f="loc" aria-label="${$t('Emplacement')}">${locOpts(B.loc, [['', $t('Partout')]])}</select>`}
   <select id="b-sort" data-b-f="sort" aria-label="${$t('Trier')}">${opt(
     [
       ['name', $t('Tri : nom')],
@@ -3818,6 +3853,7 @@ function quickFind() {
     act($t('Achats'), 'cart', to('#shop')),
     act($t('Statistiques'), 'chart', to('#stats')),
     act($t('Réglages'), 'gear', settings),
+    ...(APP.network ? [act($t('Ouvrir sur mon téléphone'), 'phone', phoneDlg)] : []),
     ...[...groupBy(items(), keyOf).values()].map(l => ({
       names: [title(l[0]), l[0].name],
       text: title(l[0]),
@@ -4069,6 +4105,7 @@ function settings() {
     ],
     pref.tilt,
   )}</select></label></section>
+  ${APP.network ? `<section class="set"><h3>${$t('Téléphone et tablette')}</h3><p>${APP.network.active ? $t('L’accès par le wifi est ouvert, jusqu’à ce que tu fermes l’application.') : $t('Consulte et modifie ta collection depuis un autre appareil du même wifi. L’accès se coupe quand tu fermes l’application.')}</p><div class="row"><button data-act="phone">${ico('phone')}${APP.network.active ? $t('Afficher le QR code') : $t('Ouvrir sur mon téléphone')}</button>${APP.network.active ? `<button data-act="network-off">${$t('Couper l’accès')}</button>` : ''}</div></section>` : ''}
   <section class="set"><h3>${$t('Sauvegarde')}</h3><p>${$t('Une copie de ta collection est gardée chaque jour où tu la modifies{0}.', APP.dataDir ? `${$t(', dans')} <code>${esc(APP.dataDir)}</code>` : '')}</p><div class="row"><button data-act="backup">${$t('Télécharger une sauvegarde')}</button><button data-act="restore">${$t('Restaurer…')}</button><button data-act="csv">${$t('Exporter en CSV ManaBox')}</button></div></section>
   <section class="set"><h3>${$t('Prix des cartes')}</h3><p>${$t('Ceux de Cardmarket, en euros, fournis par Scryfall.')}</p><label>${$t('Mise à jour')}<select data-p="daily">${opt(
     [
@@ -4077,10 +4114,62 @@ function settings() {
     ],
     pref.daily ?? '1',
   )}</select></label><div class="row"><button data-act="prices">${$t('Actualiser maintenant')}</button></div></section>
-  ${APP.network ? `<section class="set"><h3>${$t('Téléphone et tablette')}</h3>${APP.network.active ? `<p>${$t('Ouvre ce lien sur un appareil connecté au même wifi. Il contient une clé : ne le partage pas.')}</p>${APP.network.links.map(l => `<p class="row"><code>${esc(l)}</code><button data-act="copy-link" data-l="${esc(l)}">${$t('Copier')}</button></p>`).join('') || `<p>${$t('Aucun réseau détecté.')}</p>`}<div class="row"><button data-act="network-off">${$t('Couper l’accès')}</button></div>` : `<p>${$t('Consulte ta collection depuis un autre appareil du même wifi. L’accès se coupe quand tu fermes l’application.')}</p><div class="row"><button data-act="network-on">${$t('Autoriser l’accès par le wifi')}</button></div>`}</section>` : ''}
   ${APP.local ? `<section class="set"><h3>${$t('Version {0}', esc(APP.version))}</h3>${APP.desktop ? `<p>${esc(updateText())}</p><div class="row">${APP.update?.status === 'available' ? `<button class="hot" data-act="update-install">${$t('Mettre à jour')}</button>` : APP.update?.status === 'installer-required' ? link(APP.update.url, $t('Télécharger')) : `<button data-act="update-check">${$t('Rechercher une mise à jour')}</button>`}</div>` : `<p>${$t('Lancée depuis le code source : mets-la à jour avec')} <code>git pull</code>.</p>`}</section>` : ''}
   <section class="set"><h3>${$t('Repartir de zéro')}</h3><p>${$t('Efface les cartes et les emplacements. Tes decks restent.')}</p><div class="row"><button class="danger" data-act="wipe">${ico('trash')}${$t('Vider la collection…')}</button></div></section>`,
   );
+}
+/* ---------- On a phone ---------- */
+let phoneLink = 0; // Which address the code opens
+const linkedHtml = n =>
+  n
+    ? `${ico('check')}${$t('{0} à ta collection', pl(n, 'appareil connecté', 'appareils connectés'))}`
+    : `${ico('phone')}${$t('En attente d’un appareil…')}`;
+function phoneHtml() {
+  const net = APP.network;
+  if (!net?.active)
+    return `<h2>${$t('Ouvrir sur mon téléphone')}</h2><p>${$t('L’accès par le wifi est coupé.')}</p><div class="row end"><button class="hot" data-act="phone">${$t('Ouvrir l’accès')}</button></div>`;
+  const link = net.links[phoneLink] ?? net.links[0];
+  if (!link)
+    return `<h2>${$t('Ouvrir sur mon téléphone')}</h2><p>${$t('Aucun réseau détecté : connecte cet ordinateur au wifi, puis réessaie.')}</p><div class="row end"><button class="hot" data-act="phone">${$t('Réessayer')}</button></div>`;
+  return `<h2>${$t('Ouvrir sur mon téléphone')}</h2>
+  <div class="scan">${qrSvg(link, $t('QR code du lien vers ta collection'))}<div>
+    <p>${$t('Scanne ce code avec l’appareil photo du téléphone. Il doit être sur le même wifi que cet ordinateur.')}</p>
+    <p class="linked${net.devices ? ' on' : ''}" role="status" data-n="${net.devices}">${linkedHtml(net.devices)}</p>
+    <p class="sub">${$t('Le code contient ta clé d’accès : qui le scanne peut modifier ta collection. Il fonctionne tant que l’application est ouverte.')}</p>
+    <div class="row"><button data-act="copy-link" data-l="${esc(link)}">${ico('copy')}${$t('Copier le lien')}</button><button data-act="network-off">${$t('Couper l’accès')}</button></div></div></div>
+  <details><summary>${$t('La page ne s’ouvre pas ?')}</summary><ul><li>${$t('Vérifie que le téléphone utilise le wifi, pas la 4G ou la 5G, et que ce n’est pas un réseau « invité ».')}</li><li>${$t('Si Windows ou macOS demande d’autoriser Rosace sur le réseau, accepte.')}</li>${net.links.length > 1 ? `<li>${$t('Cet ordinateur a plusieurs adresses. Essaie le code d’une autre :')}<div class="row">${net.links.map((l, n) => `<button data-act="phone-link" data-n="${n}" aria-pressed="${l === link}">${esc(new URL(l).hostname)}</button>`).join('')}</div></li>` : ''}</ul></details>`;
+}
+/* Opens the access, shows its code, then tells when a device came in. */
+async function phoneDlg() {
+  phoneLink = 0;
+  try {
+    APP = await api('/api/network', { active: true });
+  } catch (e) {
+    return toast($t('Impossible d’ouvrir l’accès : {0}', e.message));
+  }
+  dlgCard = null;
+  liveDlg(phoneHtml, 'phone-dlg');
+  watchPhone();
+}
+let phoneTimer = 0;
+function watchPhone() {
+  clearTimeout(phoneTimer);
+  phoneTimer = setTimeout(async () => {
+    if (!dlg.open || !dlg.classList.contains('phone-dlg')) return;
+    const same = () => JSON.stringify({ ...APP.network, devices: 0 }),
+      was = same();
+    await readApp();
+    if (!dlg.classList.contains('phone-dlg') || !dlg.open) return;
+    const said = $('.linked', dlg),
+      html = linkedHtml(APP.network?.devices);
+    if (same() !== was) dlgRender();
+    else if (said && said.dataset.n !== String(APP.network.devices)) {
+      said.dataset.n = APP.network.devices;
+      said.classList.toggle('on', APP.network.devices > 0);
+      said.innerHTML = html;
+    }
+    watchPhone();
+  }, 1500);
 }
 async function restore(file) {
   try {
@@ -4194,7 +4283,11 @@ function drawQuick() {
   quickHtml = html;
   $('#quick').innerHTML = html;
 }
+let redrawAfterDrag = false;
 function render(soft) {
+  // Nothing may move under the pointer while a card is being dragged
+  if (soft && document.body.classList.contains('dragging')) return void (redrawAfterDrag = true);
+  redrawAfterDrag = false;
   dropIndex();
   drawQuick();
   const y = scrollY;
@@ -4290,7 +4383,8 @@ const ACT = {
   },
   unfilter: el => {
     const { k, v } = el.dataset;
-    F[k] = k === 'col' ? F.col.filter(x => x !== v) : '';
+    if (k === 'col') pressColor(F, v);
+    else F[k] = '';
     shown = 0;
     render();
   },
@@ -4331,7 +4425,7 @@ const ACT = {
   },
   color: el => {
     const k = el.dataset.k;
-    F.col = F.col.includes(k) ? F.col.filter(x => x !== k) : [...F.col, k];
+    pressColor(F, k);
     shown = 0;
     render();
   },
@@ -4692,7 +4786,7 @@ const ACT = {
   },
   'b-col': el => {
     const k = el.dataset.k;
-    B.col = B.col.includes(k) ? B.col.filter(x => x !== k) : [...B.col, k];
+    pressColor(B, k);
     shown = 0;
     render();
     searchBuild();
@@ -4946,13 +5040,12 @@ const ACT = {
     drawUpdate();
     dlgRender?.();
   },
-  'network-on': async () => {
-    try {
-      APP = await api('/api/network', { active: true });
-    } catch (e) {
-      toast($t('Impossible d’ouvrir l’accès : {0}', e.message));
-    }
-    dlgRender?.();
+  phone: phoneDlg,
+  'phone-link': el => {
+    phoneLink = +el.dataset.n;
+    dlgRender();
+    $('details', dlg).open = true;
+    $(`[data-act=phone-link][data-n="${phoneLink}"]`, dlg).focus();
   },
   'network-off': async () => {
     APP = await api('/api/network', { active: false });
@@ -5027,6 +5120,11 @@ document.addEventListener('change', e => {
     shown = 0;
     el.blur();
     render();
+  } else if (D.colm) {
+    (D.colm === 'F' ? F : B).colm = el.value;
+    shown = 0;
+    render();
+    if (D.colm === 'B') searchBuild();
   } else if (D.shop) {
     el.checked ? bought.add(D.shop) : bought.delete(D.shop);
     render();
@@ -5150,6 +5248,7 @@ document.addEventListener('submit', e => {
     drag = null;
     document.body.classList.remove('dragging', 'dragout');
     $$('.over').forEach(x => x.classList.remove('over'));
+    if (redrawAfterDrag) render(true);
   };
   document.addEventListener('pointerdown', e => {
     if (

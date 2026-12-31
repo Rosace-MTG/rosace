@@ -625,6 +625,27 @@ html:not([lang]) body {
   align-items: center;
   flex-wrap: wrap;
 }
+/* Progress floats: nothing moves when it comes and goes */
+#sync.going {
+  position: fixed;
+  top: auto;
+  bottom: 20px;
+  left: calc(var(--rail) + 20px);
+  max-width: calc(100vw - var(--rail) - 40px);
+  padding: 9px 16px;
+  font-size: 14px;
+  border: 1px solid var(--line);
+  border-radius: 20px;
+  background: var(--top);
+  box-shadow: var(--sh2);
+  pointer-events: none;
+}
+#sync.going progress {
+  width: 120px;
+}
+.bulk #sync.going {
+  display: none;
+}
 main {
   outline: 0;
   padding: 0 var(--gut) 110px;
@@ -2947,6 +2968,39 @@ tr.ill {
   margin-block: 14px 10px;
 }
 
+/* On a phone */
+.scan {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 18px 26px;
+  align-items: center;
+  margin-block: 14px 18px;
+}
+.scan > div {
+  display: grid;
+  flex: 1 1 260px;
+  gap: 12px;
+}
+.qr {
+  display: block;
+  flex: none;
+  width: min(100%, 264px);
+  border-radius: 12px;
+}
+.linked {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  color: var(--mut);
+}
+.linked.on {
+  font-weight: 700;
+  color: var(--ok);
+}
+.phone-dlg li {
+  margin-top: 6px;
+}
+
 /* Lent cards, and copies in use */
 .use {
   grid-column: 1/-1;
@@ -3359,7 +3413,8 @@ tr.ill {
     inset: auto 0 0;
     height: var(--foot);
     padding: 4px 6px env(safe-area-inset-bottom);
-    grid-template-columns: repeat(6, minmax(0, 1fr));
+    grid-template-columns: repeat(6, auto);
+    justify-content: space-between;
     align-items: center;
     background: #1a1226;
     box-shadow: 0 -4px 18px #0004;
@@ -3400,6 +3455,11 @@ tr.ill {
   }
   dialog #toast {
     bottom: 20px;
+  }
+  #sync.going {
+    left: 16px;
+    bottom: calc(var(--foot) + 12px);
+    max-width: calc(100vw - 32px);
   }
   #update,
   .bulk #update {

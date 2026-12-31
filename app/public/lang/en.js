@@ -659,14 +659,7 @@ export default {
   'Exporter en CSV ManaBox': 'Export as ManaBox CSV',
   'Ceux de Cardmarket, en euros, fournis par Scryfall.': 'From Cardmarket, in euros, provided by Scryfall.',
   'Téléphone et tablette': 'Phone and tablet',
-  'Ouvre ce lien sur un appareil connecté au même wifi. Il contient une clé : ne le partage pas.':
-    'Open this link on a device connected to the same Wi-Fi. It contains a key: don’t share it.',
-  Copier: 'Copy',
-  'Aucun réseau détecté.': 'No network found.',
   'Couper l’accès': 'Turn off access',
-  'Consulte ta collection depuis un autre appareil du même wifi. L’accès se coupe quand tu fermes l’application.':
-    'Browse your collection from another device on the same Wi-Fi. Access stops when you close the app.',
-  'Autoriser l’accès par le wifi': 'Allow access over Wi-Fi',
   'Version {0}': 'Version {0}',
   'Rechercher une mise à jour': 'Check for updates',
   'Lancée depuis le code source : mets-la à jour avec': 'Running from source: update it with',
@@ -977,4 +970,39 @@ export default {
   sorts: 'spells',
   'Game Changer': 'Game Changer',
   'Game Changers': 'Game Changers',
+  'Ouvrir sur mon téléphone': 'Open on my phone',
+  'Afficher le QR code': 'Show the QR code',
+  'L’accès par le wifi est ouvert, jusqu’à ce que tu fermes l’application.':
+    'Access over Wi-Fi is open, until you close the app.',
+  'Consulte et modifie ta collection depuis un autre appareil du même wifi. L’accès se coupe quand tu fermes l’application.':
+    'See and change your collection from another device on the same Wi-Fi. Access is cut off when you close the app.',
+  'L’accès par le wifi est coupé.': 'Access over Wi-Fi is off.',
+  'Ouvrir l’accès': 'Open access',
+  'Aucun réseau détecté : connecte cet ordinateur au wifi, puis réessaie.':
+    'No network found: connect this computer to the Wi-Fi, then try again.',
+  'QR code du lien vers ta collection': 'QR code of the link to your collection',
+  'Scanne ce code avec l’appareil photo du téléphone. Il doit être sur le même wifi que cet ordinateur.':
+    'Scan this code with the camera of the phone. It must be on the same Wi-Fi as this computer.',
+  '{0} à ta collection': '{0} to your collection',
+  'appareil connecté': 'device connected',
+  'appareils connectés': 'devices connected',
+  'En attente d’un appareil…': 'Waiting for a device…',
+  'Le code contient ta clé d’accès : qui le scanne peut modifier ta collection. Il fonctionne tant que l’application est ouverte.':
+    'The code holds your access key: whoever scans it can change your collection. It works as long as the app is open.',
+  'Copier le lien': 'Copy the link',
+  'La page ne s’ouvre pas ?': 'The page does not open?',
+  'Vérifie que le téléphone utilise le wifi, pas la 4G ou la 5G, et que ce n’est pas un réseau « invité ».':
+    'Check that the phone uses the Wi-Fi, not 4G or 5G, and that it is not a “guest” network.',
+  'Si Windows ou macOS demande d’autoriser Rosace sur le réseau, accepte.':
+    'If Windows or macOS asks to allow Rosace on the network, accept.',
+  'Cet ordinateur a plusieurs adresses. Essaie le code d’une autre :':
+    'This computer has several addresses. Try the code of another one:',
+  'L’une ou l’autre de ces couleurs': 'Either of these colors',
+  'Cette couleur seule': 'This color alone',
+  'Toutes ces couleurs à la fois': 'All these colors at once',
+  'Cette couleur, seule ou avec d’autres': 'This color, alone or with others',
+  'Exactement ces couleurs': 'Exactly these colors',
+  'Jouables dans un deck de ces couleurs': 'Playable in a deck of these colors',
+  'Jouables dans un deck de cette couleur': 'Playable in a deck of this color',
+  'Comment combiner les couleurs': 'How to combine the colors',
 };

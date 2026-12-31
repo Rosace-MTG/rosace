@@ -3,6 +3,7 @@
 // npm run start:lan  → also reachable from the local network, through the link with its key
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
+import { qrText } from './app/public/qr.js';
 import { startServer } from './app/server.mjs';
 
 const HERE = import.meta.dirname,
@@ -15,7 +16,9 @@ try {
     version: JSON.parse(readFileSync(join(HERE, 'package.json'), 'utf8')).version,
   });
   console.log(`Rosace: http://localhost:${server.port}`);
-  for (const link of server.lanLinks()) console.log(`Local network:    ${link}`);
+  const links = server.lanLinks();
+  if (links[0]) console.log(`\nScan with your phone, on the same wifi:\n\n${qrText(links[0])}\n`);
+  for (const link of links) console.log(`Local network:    ${link}`);
 } catch (e) {
   console.error(
     e.code === 'EADDRINUSE'

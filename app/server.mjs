@@ -7,6 +7,7 @@ import { existsSync, mkdirSync, readFileSync, readdirSync, unlinkSync, writeFile
 import { networkInterfaces, hostname } from 'node:os';
 import { join } from 'node:path';
 import { cardPages, commanderPage } from './edhrec.mjs';
+import { lanAddresses } from './network.mjs';
 import { cardCombos, findCombos } from './spellbook.mjs';
 
 const HERE = import.meta.dirname;
@@ -46,6 +47,7 @@ const CSP =
 const STATIC_FILES = {
   '/': ['index.html', 'text/html'],
   '/app.js': ['app.js', 'text/javascript'],
+  '/colors.js': ['colors.js', 'text/javascript'],
   '/collection.js': ['collection.js', 'text/javascript'],
   '/decklist.js': ['decklist.js', 'text/javascript'],
   '/decks.js': ['decks.js', 'text/javascript'],
@@ -54,6 +56,7 @@ const STATIC_FILES = {
   '/importers.js': ['importers.js', 'text/javascript'],
   '/insight.js': ['insight.js', 'text/javascript'],
   '/lang/en.js': ['lang/en.js', 'text/javascript'],
+  '/qr.js': ['qr.js', 'text/javascript'],
   '/search.js': ['search.js', 'text/javascript'],
   '/suggest.js': ['suggest.js', 'text/javascript'],
   '/store.js': ['store.js', 'text/javascript'],
@@ -251,11 +254,8 @@ export async function startServer({
   const keyFile = join(dataDir, 'access-key.txt');
   if (!existsSync(keyFile)) writeFileSync(keyFile, randomBytes(18).toString('base64url'), { mode: 0o600 });
   const key = readFileSync(keyFile, 'utf8').trim();
-  const addresses = () =>
-    Object.values(networkInterfaces())
-      .flat()
-      .filter(a => a.family === 'IPv4' && !a.internal)
-      .map(a => a.address);
+  const addresses = () => lanAddresses(networkInterfaces());
+  const devices = new Set(); // Those that came with the key since the access was opened
   let port = 0,
     lanServer = null;
   const machineNames = () => {
@@ -297,7 +297,7 @@ export async function startServer({
     local,
     dataDir: local ? dataDir : null,
     update: local && updater ? updater.status() : null,
-    network: local ? { active: !!lanServer, links: lanLinks() } : null,
+    network: local ? { active: !!lanServer, links: lanLinks(), devices: devices.size } : null,
   });
 
   async function handle(req, res) {
@@ -310,15 +310,17 @@ export async function startServer({
       if (!local || requireKey) {
         const given = url.searchParams.get('key');
         if (given && safeEqual(given, key)) {
+          // Lax, not Strict: the link may be opened from a webmail or a scanner page. Writes check the origin anyway.
           res.writeHead(302, {
             Location: '/',
-            'Set-Cookie': `key=${key}; HttpOnly; SameSite=Strict; Path=/; Max-Age=31536000`,
+            'Set-Cookie': `key=${key}; HttpOnly; SameSite=Lax; Path=/; Max-Age=31536000`,
           });
           return res.end();
         }
         const cookie = /(?:^|;\s*)key=([^;]+)/.exec(req.headers.cookie || '')?.[1] || '';
         if (!safeEqual(cookie, key))
           return send(res, 401, 'Access denied: open the full link, including its key.', 'text/plain');
+        if (!local) devices.add(req.socket.remoteAddress);
       }
       if (req.method === 'GET') {
         if (STATIC_FILES[path])
@@ -390,6 +392,7 @@ export async function startServer({
     lanServer?.close();
     lanServer?.closeAllConnections();
     lanServer = null;
+    devices.clear();
   }
 
   let mainServer;

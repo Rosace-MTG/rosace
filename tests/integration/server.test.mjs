@@ -113,3 +113,13 @@ test('opens and closes local network access', async () => {
     await server.close();
   }
 });
+test('tells only the host computer which links open the app', async () => {
+  const server = await start();
+  try {
+    const network = (await call(server, '/api/network', { body: { active: true } })).json().network;
+    assert.equal(network.devices, 0);
+    for (const link of network.links) assert.match(link, new RegExp(`^http://[\\d.]+:\\d+/\\?key=${server.key}$`));
+  } finally {
+    await server.close();
+  }
+});

@@ -211,3 +211,45 @@ test('should pour the cards of a location into another one and delete it', async
   await holds(['5 Shock@Classeur']);
   assert.equal((await state()).locations.length, 1);
 });
+
+test('should find the cards of two colors at once, then of exactly these', async t => {
+  const names = ['Duo', 'Trio', 'Ember', 'Shock', 'Island'],
+    { page } = await openApp(t, { items: names.map(n => own(n, n, 'box', 1, { sid: 's-' + n })) }),
+    shows = expected =>
+      eventually(async () => assert.deepEqual((await page.locator('#list .nm').allTextContents()).sort(), expected)),
+    press = k => page.click(`.mana [data-k=${k}]`),
+    mode = m => page.selectOption('.cmode', m);
+  await shows(['Duo', 'Ember', 'Island', 'Shock', 'Trio']);
+
+  await press('U');
+  await press('R');
+  await shows(['Ember', 'Shock']);
+  await press('M');
+  await shows(['Duo', 'Trio']);
+  await mode('only');
+  await shows(['Duo']);
+  await press('M');
+  await mode('deck');
+  await shows(['Duo', 'Ember', 'Island', 'Shock']);
+
+  await page.act('clear-all').click();
+  await shows(['Duo', 'Ember', 'Island', 'Shock', 'Trio']);
+});
+
+test('should send the colors wanted to Scryfall', async t => {
+  const { page, site } = await openApp(t, {
+    decks: [{ id: 'd', name: 'D', format: 'casual', loc: null, note: null, cards: [], created: '2026-01-01' }],
+    hash: '#deck-d',
+  });
+  await page.locator('#dtabs [data-k=build]').click();
+  await page.click('[data-act=b-src][data-k=all]');
+
+  for (const k of ['U', 'R', 'M']) await page.click(`.mana [data-k=${k}]`);
+
+  await eventually(() =>
+    assert.ok(
+      site.asked.some(q => q.includes('(c:m c>=ur -t:land)')),
+      String(site.asked),
+    ),
+  );
+});

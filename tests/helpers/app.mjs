@@ -11,7 +11,8 @@ const TYPES = {
   Elf: 'Creature — Elf',
 };
 const FRENCH = { Shock: 'Choc', Island: 'Île' };
-const NAMES = ['Adeliz', 'Boss', 'Island', 'Elf', 'Shock', 'Opt', 'Ponder', 'Duress'];
+const NAMES = ['Adeliz', 'Boss', 'Island', 'Elf', 'Shock', 'Opt', 'Ponder', 'Duress', 'Duo', 'Trio', 'Ember'];
+const PAINT = { Duo: ['U', 'R'], Trio: ['U', 'R', 'G'], Ember: ['R'] }; // The others are blue
 /* A card as Scryfall gives it. */
 const scryfall = (name, lang = 'en') => ({
   id: 's-' + name,
@@ -23,8 +24,8 @@ const scryfall = (name, lang = 'en') => ({
   oracle_text: `Text of ${name}.`,
   mana_cost: TYPES[name]?.includes('Land') ? '' : '{U}',
   cmc: TYPES[name]?.includes('Land') ? 0 : 1,
-  colors: TYPES[name]?.includes('Land') ? [] : ['U'],
-  color_identity: ['U'],
+  colors: TYPES[name]?.includes('Land') ? [] : (PAINT[name] ?? ['U']),
+  color_identity: PAINT[name] ?? ['U'],
   set: 'tst',
   set_name: 'Test',
   collector_number: name,
@@ -99,7 +100,7 @@ export async function openApp(
     decks: { put: decks },
     wishes: { put: wishes },
   });
-  const site = { down: false, wait: null, calls: [] };
+  const site = { down: false, wait: null, calls: [], asked: [] };
   async function device() {
     const context = await (await chrome()).newContext({ locale, viewport: { width: 1300, height: 900 } }),
       page = await context.newPage(),
@@ -116,6 +117,7 @@ export async function openApp(
         const url = new URL(route.request().url());
         if (url.host !== 'api.scryfall.com' || site.down) return route.abort();
         site.calls.push(url.pathname);
+        if (url.searchParams.has('q')) site.asked.push(url.searchParams.get('q'));
         if (site.wait?.path.test(url.pathname)) await site.wait.until;
         const json = answer(url, route.request().postDataJSON());
         await route.fulfill(json ? { json } : { status: 404, json: {} }).catch(() => {});

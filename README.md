@@ -28,6 +28,10 @@ Importing a newer export of the same binders updates them. If some of their card
 
 To add a format, describe it in `app/public/importers.js`.
 
+## On a phone
+
+Settings > "Open on my phone", or `Ctrl+K`, shows a QR code to scan with a phone on the same Wi-Fi. The code holds the access key: whoever scans it can change the collection. Access is cut off when the app closes.
+
 ## Search
 
 Card searches accept the [Scryfall syntax](https://scryfall.com/docs/syntax), such as `t:elf mv<=2 -is:foil`, alongside plain words in French or English.
@@ -38,6 +42,8 @@ Card searches accept the [Scryfall syntax](https://scryfall.com/docs/syntax), su
 | Adding a card to the collection, "Toutes les cartes" when building a deck | Scryfall, on every card. The whole syntax works                       |
 
 In your collection, `is:foil` and `lang:` describe the copy you own. Keywords that rely on data only Scryfall has, such as `otag:` or `cube:`, are ignored with a message.
+
+The color buttons show one color or another; a menu then combines them: all of them at once, exactly these, or what a deck of these colors can play. With "Multicolor" pressed, colors are always combined: multicolor, red and blue gives the cards that are both. Typed, these are `c>=ur`, `c=ur` and `id<=ur`.
 
 `is:free` finds the cards that no assembled deck uses and nobody borrowed; `is:used` and `is:lent` find the others.
 
@@ -94,7 +100,7 @@ Requires Node 22.13 or later.
     npm ci
     npm run desktop      # the desktop app
     npm start            # in the browser, without Electron: http://localhost:4321
-    npm run start:lan    # same, also reachable from the local network
+    npm run start:lan    # same, also reachable from the local network: prints a QR code
     npm test             # unit and integration tests, a few seconds
     npm run test:e2e     # the page itself, in Chrome
 
