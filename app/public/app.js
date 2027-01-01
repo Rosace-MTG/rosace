@@ -34,7 +34,7 @@ import {
   setZone,
 } from './decklist.js';
 import { canBeCommander, canPair, cardProblems, legality, checkDeck } from './decks.js';
-import { band, colorShares, hue, rose, strip } from './glass.js';
+import { band, colorShares, gift, hue, rose, strip } from './glass.js';
 import { FORMATS as FILE_FORMATS, printingKey, readCollection, toManaBoxCSV } from './importers.js';
 import { bracketOf, dayOf, findByName, priceMoves, shuffle, tokensOf } from './insight.js';
 import { colorMode, colorQuery, colorsOf, colorTest } from './colors.js';
@@ -4025,22 +4025,46 @@ function pageStats() {
 
 /* ---------- App: version, updates, network access ---------- */
 let APP = { version: '', desktop: false, local: false, update: null, network: null },
-  dismissed = '';
-const link = (u, t) =>
+  dismissed = '', // Version put off until the app opens again
+  unwrapped = ''; // Version whose present was opened
+const link = (u, t, cls = '') =>
   /^https:\/\/github\.com\//.test(u || '')
-    ? `<a class="btn" href="${esc(u)}" target="_blank" rel="noopener noreferrer">${t}</a>`
+    ? `<a class="btn ${cls}" href="${esc(u)}" target="_blank" rel="noopener noreferrer">${t}</a>`
     : '';
-/* Small card in the corner when a new version is available. */
+/* A new version is a present in the corner: first wrapped, then open on what to do with it. */
 function drawUpdate() {
   const u = APP.update,
     box = $('#update'),
-    on = u && ['available', 'installer-required', 'installing'].includes(u.status) && dismissed !== u.version;
+    on = u && ['available', 'installer-required', 'installing'].includes(u.status) && dismissed !== u.version,
+    look = !on ? '' : u.status === 'installing' ? 'installing' : unwrapped === u.version ? 'open' : 'wrapped',
+    drawn = [look, u?.status, u?.version].join();
   box.hidden = !on;
-  if (!on) return;
-  box.innerHTML =
-    u.status === 'installing'
-      ? `<b>${$t('Installation…')}</b><span>${$t('L’application redémarre toute seule.')}</span>`
-      : `<b>${$t('Version {0} disponible', esc(u.version))}</b>${u.status === 'installer-required' ? `<span>${$t('Celle-ci demande de relancer l’installeur. Ta collection est conservée.')}</span>` : ''}<div class="row">${u.status === 'available' ? `<button class="hot" data-act="update-install">${$t('Mettre à jour')}</button>` : link(u.url, $t('Télécharger'))}${u.status === 'available' ? link(u.url, $t('Nouveautés')) : ''}<button data-act="update-dismiss">${$t('Plus tard')}</button></div>`;
+  // Drawn again, it would play its entrance again and lose the focus
+  if (box.dataset.drawn === drawn) return;
+  box.dataset.drawn = drawn;
+  box.className = look;
+  if (!on) return box.replaceChildren();
+  const ready = u.status === 'available';
+  box.innerHTML = {
+    wrapped: () =>
+      `<button class="present" data-act="update-open">${gift(u.version)}<span><b>${$t('Un cadeau pour toi')}</b><span>${$t('Rosace {0} est arrivée. Ouvre vite !', esc(u.version))}</span></span></button><button class="not-now" data-act="update-dismiss" aria-label="${$t('Plus tard')}" title="${$t('Plus tard')}">${ico('close')}</button>`,
+    open: () =>
+      `${gift(u.version)}<div class="what"><b>Rosace ${esc(u.version)}</b><span>${ready ? $t('L’application redémarre toute seule, et ta collection ne bouge pas.') : $t('Celle-ci demande de relancer l’installeur. Ta collection est conservée.')}</span><div class="row">${ready ? `<button class="hot" data-act="update-install">${$t('Installer')}</button>${link(u.url, $t('Nouveautés'))}` : link(u.url, $t('Télécharger'), 'hot')}<button data-act="update-dismiss">${$t('Plus tard')}</button></div></div>`,
+    installing: () =>
+      `${gift(u.version)}<div class="what"><b>${$t('Installation…')}</b><span>${$t('L’application redémarre toute seule.')}</span></div>`,
+  }[look]();
+}
+/* Each time the page opens. The shell looks when it starts, but on macOS it stays there when its window is closed. */
+async function lookForUpdate() {
+  if (!APP.local || !APP.desktop) return;
+  try {
+    const found = await api('/api/update', { action: 'check' });
+    if (APP.update?.status === 'installing') return;
+    APP = found;
+  } catch {
+    return;
+  }
+  drawUpdate();
 }
 async function readApp(first) {
   try {
@@ -5025,6 +5049,11 @@ const ACT = {
       await readApp();
     }
   },
+  'update-open': () => {
+    unwrapped = APP.update?.version;
+    drawUpdate();
+    $('#update .hot')?.focus();
+  },
   'update-dismiss': () => {
     dismissed = APP.update?.version;
     drawUpdate();
@@ -5537,7 +5566,8 @@ try {
   for (const c of list) c.id === '_sets' ? (SETS = c) : remember(c);
   go();
   await readApp(true);
-  if (APP.desktop) setTimeout(readApp, 12000);
+  lookForUpdate();
+  if (APP.desktop) setTimeout(readApp, 12000); // The shell looks too, a little later: the network may be back
   if (S.items.size || S.decks.size) sync(pref.daily === '0' ? false : 'daily');
 } catch (e) {
   $('#main').innerHTML = blank(
