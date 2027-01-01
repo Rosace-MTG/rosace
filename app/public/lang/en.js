@@ -618,12 +618,16 @@ export default {
   'Commencer un deck': 'Start a deck',
   'Installation…': 'Installing…',
   'L’application redémarre toute seule.': 'The app restarts by itself.',
-  'Version {0} disponible': 'Version {0} is available',
+  'Un cadeau pour toi': 'A present for you',
+  'Rosace {0} est arrivée. Ouvre vite !': 'Rosace {0} is here. Open it!',
+  'L’application redémarre toute seule, et ta collection ne bouge pas.':
+    'The app restarts by itself, and your collection stays as it is.',
   'Celle-ci demande de relancer l’installeur. Ta collection est conservée.':
     'This one needs the installer to be run again. Your collection is kept.',
   'Mettre à jour': 'Update',
   Télécharger: 'Download',
   Nouveautés: 'What’s new',
+  Installer: 'Install',
   'Plus tard': 'Later',
   'Rosace {0} est installée': 'Rosace {0} is installed',
   'signature invalide, mise à jour refusée': 'invalid signature, update refused',

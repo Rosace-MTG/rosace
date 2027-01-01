@@ -153,3 +153,44 @@ export function hue(colors) {
     .map((k, n) => `var(--${k}) ${+(n * step).toFixed(1)}% ${+((n + 1) * step).toFixed(1)}%`)
     .join(',')})"></i>`;
 }
+
+/* A present wrapped in stained glass, for a new version: each seed has its own paper.
+   The lid, the card inside and the splinters are groups of their own, which the style sheet moves when it opens. */
+export function gift(seed) {
+  const rnd = random('gift' + seed),
+    first = Math.floor(rnd() * 5);
+  let n = 0;
+  const next = (range = 0.2) => tint(rnd, WHEEL[(first + 2 * n++) % 5], range), // Two steps on the wheel: neighbors differ
+    at = v => +v.toFixed(1),
+    pane = (points, fill) => `<path d="M${points.map(p => p.map(at).join()).join('L')}Z" fill="${fill}"/>`,
+    /* Four panes around a crossing of lead that is never quite straight. */
+    wrap = (x, y, w, h) => {
+      const t = x + w * (0.35 + rnd() * 0.3),
+        b = x + w * (0.35 + rnd() * 0.3),
+        m = (t + b) / 2,
+        l = y + h * (0.35 + rnd() * 0.3),
+        r = y + h * (0.35 + rnd() * 0.3),
+        c = (l + r) / 2;
+      return [
+        pane([[x, y], [t, y], [m, c], [x, l]], next()), // prettier-ignore
+        pane([[t, y], [x + w, y], [x + w, r], [m, c]], next()), // prettier-ignore
+        pane([[x + w, r], [x + w, y + h], [b, y + h], [m, c]], next()), // prettier-ignore
+        pane([[b, y + h], [x, y + h], [x, l], [m, c]], next()), // prettier-ignore
+      ].join('');
+    },
+    ribbon = (x, y, w, h) => `<rect x="${x}" y="${y}" width="${w}" height="${h}" fill="${AMBER}"/>`,
+    loop = s =>
+      `<path d="M60,45C${60 + s * 8},24 ${60 + s * 34},20 ${60 + s * 33},34C${60 + s * 32},44 ${60 + s * 14},46 60,45Z" fill="${AMBER}"/><path d="M${60 + s * 7},42C${60 + s * 13},33 ${60 + s * 25},29 ${60 + s * 25},35C${60 + s * 24},40 ${60 + s * 15},42 ${60 + s * 7},42Z" fill="${mix(AMBER, LEAD, 0.4)}"/>`,
+    petals = [0, 1, 2, 3, 4]
+      .map(
+        i =>
+          `<path d="M60,88C54,83 55,77 60,74C65,77 66,83 60,88Z" fill="${GLASS[WHEEL[i]]}" transform="rotate(${i * 72} 60 88)"/>`,
+      ) // prettier-ignore
+      .join(''),
+    splinters = Array.from({ length: 14 }, (_, i) => {
+      const a = ((i + rnd() * 0.8) / 14) * Math.PI - Math.PI,
+        d = 48 + rnd() * 34;
+      return `<path class="bit" d="M60,58l${at(4 + rnd() * 4)},3l-5,${at(4 + rnd() * 4)}Z" fill="${next()}" style="--x:${at(Math.cos(a) * d)}px;--y:${at(Math.sin(a) * d)}px;--t:${Math.round(rnd() * 540 - 270)}deg"/>`;
+    }).join('');
+  return `<svg class="gift" viewBox="0 0 120 120" aria-hidden="true"><g stroke="${LEAD}" stroke-width="2.6" stroke-linejoin="round"><path d="M20,64H100V74H20Z" fill="${LEAD}"/><g class="in"><rect x="40" y="65" width="40" height="46" rx="3.5" fill="${MILK}"/><g stroke-width="1.6">${petals}<circle cx="60" cy="88" r="3.6" fill="${AMBER}"/></g></g><g stroke-width="1.4">${splinters}</g>${wrap(20, 64, 33, 50)}${wrap(67, 64, 33, 50)}${ribbon(53, 64, 14, 50)}<g class="lid">${loop(-1)}${loop(1)}${wrap(14, 46, 39, 18)}${wrap(67, 46, 39, 18)}${ribbon(53, 46, 14, 18)}<rect x="53" y="36" width="14" height="12" rx="4" fill="${AMBER}"/></g></g></svg>`;
+}

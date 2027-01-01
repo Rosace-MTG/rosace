@@ -1358,17 +1358,164 @@ dialog #toast {
   right: 20px;
   bottom: 20px;
   z-index: 8;
-  width: min(410px, calc(100vw - 32px));
+  width: min(480px, calc(100vw - 32px));
   background: var(--top);
   border: 1px solid var(--line);
-  border-radius: 14px;
+  border-radius: 16px;
   box-shadow: var(--sh2);
-  padding: 16px 18px;
-  display: grid;
-  gap: 8px;
+  display: flex;
+  align-items: center;
+}
+#update.wrapped {
+  width: auto;
+  max-width: calc(100vw - 32px);
+  animation: rise 0.35s var(--ease);
 }
 #update b {
-  font-size: 17px;
+  display: block;
+  font:
+    600 23px/1.1 'Grenze Gotisch',
+    Georgia,
+    serif;
+}
+#update .present {
+  border: 0;
+  background: none;
+  padding: 10px 4px 12px 14px;
+  gap: 14px;
+  text-align: left;
+}
+#update .present > span > span,
+#update .what > span {
+  display: block;
+  margin-top: 4px;
+  color: var(--mut);
+}
+#update .not-now {
+  align-self: flex-start;
+  border: 0;
+  background: none;
+  color: var(--mut);
+  padding: 7px 11px;
+}
+#update .not-now:hover {
+  color: var(--ink);
+}
+#update:is(.open, .installing) {
+  gap: 18px;
+  padding: 18px;
+}
+#update .what {
+  flex: 1;
+}
+#update .row {
+  margin-top: 14px;
+}
+.gift {
+  flex: none;
+  width: 84px;
+  overflow: visible;
+  transform-origin: 50% 95%;
+}
+.gift :is(.lid, .in, .bit) {
+  transform-box: fill-box;
+  transform-origin: center;
+}
+.gift .lid {
+  transition: transform 0.3s var(--ease);
+}
+.gift .bit {
+  opacity: 0;
+}
+/* It falls into the corner, then stirs a few times and leaves you alone */
+.wrapped .gift {
+  animation:
+    gift-land 0.8s 0.15s both,
+    gift-stir 5s 2.5s 4;
+}
+.present:is(:hover, :focus-visible) .lid {
+  transform: translateY(-7px) rotate(-5deg);
+}
+.open .gift {
+  width: 104px;
+  margin-top: 34px;
+  filter: drop-shadow(0 0 16px #f2a71b66);
+}
+.open .gift .lid {
+  opacity: 0;
+  transform: translate(34px, -60px) rotate(50deg);
+  animation: gift-lid 0.7s var(--ease);
+}
+.open .gift .in {
+  transform: translateY(-36px) rotate(-5deg);
+  animation: gift-card 0.8s 0.12s cubic-bezier(0.3, 1.5, 0.5, 1) backwards;
+}
+.open .gift .bit {
+  animation: gift-burst 1s 0.08s var(--ease);
+}
+.open .what {
+  animation: rise 0.4s 0.2s var(--ease) backwards;
+}
+.installing .gift {
+  animation: gift-stir 1.6s infinite;
+}
+@keyframes gift-land {
+  0% {
+    opacity: 0;
+    transform: translateY(-90px) rotate(-8deg);
+  }
+  45% {
+    opacity: 1;
+    transform: scale(1.12, 0.84);
+  }
+  65% {
+    transform: translateY(-12px) scale(0.96, 1.05);
+  }
+  82% {
+    transform: scale(1.04, 0.95);
+  }
+}
+@keyframes gift-stir {
+  0%,
+  16%,
+  100% {
+    transform: none;
+  }
+  3%,
+  9% {
+    transform: rotate(-6deg);
+  }
+  6%,
+  12% {
+    transform: rotate(6deg);
+  }
+}
+@keyframes gift-lid {
+  from {
+    opacity: 1;
+    transform: none;
+  }
+  60% {
+    opacity: 1;
+  }
+}
+@keyframes gift-card {
+  from {
+    transform: none;
+  }
+}
+@keyframes gift-burst {
+  from {
+    opacity: 1;
+    transform: none;
+  }
+  60% {
+    opacity: 1;
+  }
+  to {
+    opacity: 0;
+    transform: translate(var(--x), var(--y)) rotate(var(--t));
+  }
 }
 .bulk #update {
   bottom: 96px;
@@ -3465,6 +3612,13 @@ tr.ill {
   .bulk #update {
     right: 16px;
     bottom: calc(var(--foot) + 12px);
+  }
+  #update:is(.open, .installing) {
+    gap: 14px;
+    padding: 16px;
+  }
+  .open .gift {
+    width: 74px;
   }
   #bulk {
     z-index: 7;

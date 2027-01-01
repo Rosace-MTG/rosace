@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { band, colorShares, deal, GLASS, hue, rose, strip } from '../../app/public/glass.js';
+import { band, colorShares, deal, gift, GLASS, hue, rose, strip } from '../../app/public/glass.js';
 
 const total = shares => shares.reduce((t, [, v]) => t + v, 0);
 
@@ -71,4 +71,12 @@ test('the line under a card has its colors, in the order of the wheel', () => {
   assert.match(hue(['R', 'U']), /var\(--U\) 0% 50%,var\(--R\) 50% 100%/);
   assert.equal(colors(hue([])), 'C');
   assert.equal(colors(hue(undefined)), 'C');
+});
+
+test('each version is wrapped in its own paper, always the same', () => {
+  const present = gift('3.4.0');
+
+  assert.equal(gift('3.4.0'), present);
+  assert.notEqual(gift('3.5.0'), present);
+  assert.doesNotMatch(present, /NaN|undefined/);
 });

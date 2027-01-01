@@ -91,9 +91,9 @@ export async function eventually(check, ms = 6000) {
  */
 export async function openApp(
   t,
-  { items = [], decks = [], wishes = [], locations = BOXES, locale = 'fr-FR', hash = '' } = {},
+  { items = [], decks = [], wishes = [], locations = BOXES, locale = 'fr-FR', hash = '', updater } = {},
 ) {
-  const server = await launch(t);
+  const server = await launch(t, { updater });
   await server.api('/api/patch', {
     locations: { put: locations },
     items: { put: items },
